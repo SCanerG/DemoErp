@@ -1,0 +1,10 @@
+# Local computer use and voice development plan
+
+The ERP uses ASP.NET Core 10, PostgreSQL and a React/TypeScript SPA. Its agent coordinator uses bounded Ollama calls, typed read tools and explicit approval for business writes. The local installation runs the API on Windows and PostgreSQL and the frontend in Docker. The tested CPU configuration currently uses `qwen3:1.7b`. Qwen3 text models cannot interpret screenshots.
+
+1. Reuse the authenticated API, `IDocumentExtractor`, and the Ollama adapter for temporary order documents. Use local Poppler and Tesseract when pages require OCR. Validate extracted names, quantities and prices before interacting with the ERP form.
+2. Add an opt-in browser provider for the authenticated DemoERP window. Restrict interactions to declared markers on the sales order screen. Prepare the form, verify displayed prices and totals, and pause for explicit review before calling the rendered Save control. Keep the normal order endpoint, authorization and audit path. Use a document reference and a server-side uniqueness guard to prevent duplicate submissions.
+3. Teach the same allowlisted browser actions from user input. Keep selectors, parameter slots and versions in the workflow, and omit field values and credentials. Separate workflow playback and the final approval.
+4. Add Turkish speech input and output to both assistant screens. Capture temporary audio, use a local CPU speech engine and route the reviewed transcription through the existing assistant or coordinator. Use turn-taking with microphone capture stopped before playback.
+5. Evaluate native Windows UI Automation separately. A Windows worker requires an interactive desktop and a narrow authenticated channel. Keep its evidence separate from Playwright browser acceptance. Use accessibility selectors first. OpenCV and a vision model are optional fallbacks for screens with no accessible controls.
+6. Verify unit behavior, browser approval and failure paths and the combined synthetic scenario. Record environment, actual measurements and gaps separately from mock-based tests.
