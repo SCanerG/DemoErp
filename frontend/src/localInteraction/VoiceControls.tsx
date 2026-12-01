@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorText } from '../api';
 import { t } from '../i18n';
+import { EnergyVad, rootMeanSquare } from './vad';
 
 type LocalStatus = { computerUse: boolean; teaching: boolean; transcription: boolean; synthesis: boolean };
 type VoiceMode = 'text' | 'input' | 'output' | 'dialogue';
@@ -53,13 +54,20 @@ async function waveFromRecording(recording: Blob) {
   }
 }
 
-type ActiveVoice = { abort: AbortController; recorder?: MediaRecorder; stream?: MediaStream; timer?: number; url?: string; player?: HTMLAudioElement };
+type ActiveVoice = { abort: AbortController; recorder?: MediaRecorder; stream?: MediaStream; timer?: number; url?: string; player?: HTMLAudioElement; monitor?: number; audio?: AudioContext };
 let voiceOwner: { task: ActiveVoice; stop: () => void } | undefined;
+
+function stopMonitor(active: ActiveVoice) {
+  window.clearInterval(active.monitor);
+  if (active.audio && active.audio.state !== 'closed') void active.audio.close();
+  active.audio = undefined;
+}
 
 function dispose(active: ActiveVoice | undefined) {
   if (!active) return;
   active.abort.abort();
   window.clearTimeout(active.timer);
+  stopMonitor(active);
   if (active.recorder?.state === 'recording') active.recorder.stop();
   active.stream?.getTracks().forEach(track => track.stop());
   if (active.player) {
@@ -77,11 +85,17 @@ export function useVoice(onTranscript: (text: string) => void) {
   const [playback, setPlayback] = useState<string>();
   const active = useRef<ActiveVoice>(undefined);
   const selected = useRef<VoiceMode>('text');
+  const [autoStop, setAutoStop] = useState(false);
+  const [speechDetected, setSpeechDetected] = useState(false);
+  const [timing, setTiming] = useState<{ transcription?: number; synthesis?: number }>({});
 
   useEffect(() => () => {
     if (voiceOwner?.task === active.current) voiceOwner = undefined;
     dispose(active.current);
   }, []);
+
+  const autoStopRef = useRef(false);
+  autoStopRef.current = autoStop;
 
   function stop() {
     if (voiceOwner?.task === active.current) voiceOwner = undefined;
@@ -111,6 +125,7 @@ export function useVoice(onTranscript: (text: string) => void) {
     const task = active.current;
     if (task?.recorder?.state !== 'recording') return;
     window.clearTimeout(task.timer);
+    stopMonitor(task);
     task.recorder.stop();
     task.stream?.getTracks().forEach(track => track.stop());
   }
@@ -141,8 +156,8 @@ export function useVoice(onTranscript: (text: string) => void) {
         try {
           const form = new FormData();
           form.append('file', await waveFromRecording(new Blob(chunks, { type: recorder.mimeType })), 'sample.wav');
-          const result = await api<{ text: string }>('/ai/local/transcribe', { method: 'POST', body: form, signal: task.abort.signal });
-          if (!task.abort.signal.aborted) onTranscript(result.text);
+          const result = await api<{ text: string; milliseconds: number }>('/ai/local/transcribe', { method: 'POST', body: form, signal: task.abort.signal });
+          if (!task.abort.signal.aborted) { setTiming(previous => ({ ...previous, transcription: result.milliseconds })); onTranscript(result.text); }
         } catch (err) {
           if (!task.abort.signal.aborted) setError(errorText(err));
         } finally {
@@ -151,6 +166,21 @@ export function useVoice(onTranscript: (text: string) => void) {
       })();
       recorder.start();
       task.timer = window.setTimeout(finishRecording, 30000);
+      setSpeechDetected(false);
+      // Voice activity detection runs in the browser; the samples never leave the page.
+      try {
+        task.audio = new AudioContext();
+        const analyser = task.audio.createAnalyser();
+        task.audio.createMediaStreamSource(task.stream).connect(analyser);
+        const samples = new Float32Array(analyser.fftSize);
+        const detector = new EnergyVad();
+        task.monitor = window.setInterval(() => {
+          analyser.getFloatTimeDomainData(samples);
+          const state = detector.push(rootMeanSquare(samples), 100);
+          if (state === 'speech') setSpeechDetected(true);
+          if (autoStopRef.current && (state === 'end' || state === 'timeout')) finishRecording();
+        }, 100);
+      } catch { /* Manual finish remains available when audio analysis is not. */ }
       setPhase('recording');
     } catch (err) {
       if (task.abort.signal.aborted) return;
@@ -164,11 +194,13 @@ export function useVoice(onTranscript: (text: string) => void) {
     stop();
     setError('');
     const task = start('synthesizing');
+    const started = performance.now();
     try {
       const audio = await api<Blob>('/ai/local/synthesize', {
         method: 'POST', body: JSON.stringify({ text: text.slice(0, 2000) }), signal: task.abort.signal,
       }, 'blob');
       if (task.abort.signal.aborted) return;
+      setTiming(previous => ({ ...previous, synthesis: Math.round(performance.now() - started) }));
       task.url = URL.createObjectURL(audio);
       setPlayback(task.url);
       setPhase('playing');
@@ -180,7 +212,7 @@ export function useVoice(onTranscript: (text: string) => void) {
   }
 
   return {
-    status, mode, phase, error, playback, changeMode, record, finishRecording, stop, speak,
+    status, mode, phase, error, playback, autoStop, setAutoStop, speechDetected, timing, changeMode, record, finishRecording, stop, speak,
     attachPlayer: (element: HTMLAudioElement | null) => { if (element && active.current) active.current.player = element; },
   };
 }
@@ -203,10 +235,16 @@ export function VoiceControls({ voice, disabled }: { voice: ReturnType<typeof us
       </label>
       {['input', 'dialogue'].includes(mode) && <button type="button" className="button-secondary" disabled={disabled || !['idle', 'recording'].includes(phase)}
         onClick={() => phase === 'recording' ? voice.finishRecording() : void voice.record()}>{t(phase === 'recording' ? 'Finish recording' : 'Start microphone')}</button>}
+      {['input', 'dialogue'].includes(mode) && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={voice.autoStop} onChange={e => voice.setAutoStop(e.target.checked)} />{t('Stop automatically after silence')}</label>}
+      {phase === 'recording' && voice.speechDetected && <span className="text-sm">{t('Speech detected')}</span>}
+      {mode !== 'text' && <button type="button" className="text-link" onClick={() => voice.changeMode('text')}>{t('Switch to typing')}</button>}
       {phase !== 'idle' && <button type="button" className="button-secondary" onClick={voice.stop}>{t(phase === 'playing' ? 'Stop playback' : 'Cancel voice')}</button>}
       {phase !== 'idle' && <span role="status" className="text-sm">{t({ permission: 'Waiting for microphone permission', recording: 'Microphone recording',
         transcribing: 'Transcribing locally', synthesizing: 'Preparing spoken answer', playing: 'Spoken answer ready' }[phase])}</span>}
     </div>
+    {(voice.timing.transcription !== undefined || voice.timing.synthesis !== undefined) && <p className="text-xs text-slate-500">
+      {voice.timing.transcription !== undefined && <>{t('Transcription time')} {voice.timing.transcription} ms </>}
+      {voice.timing.synthesis !== undefined && <>· {t('Spoken answer latency')} {voice.timing.synthesis} ms</>}</p>}
     {voice.playback && <audio ref={voice.attachPlayer} controls autoPlay src={voice.playback} onEnded={voice.stop} />}
     {voice.error && <p role="alert" className="error-box">{voice.error}</p>}
   </div>;

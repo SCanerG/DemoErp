@@ -1014,3 +1014,12 @@ Object.assign(translations,{'Workflow threshold':'İş akışı stok eşiği','K
 Object.assign(translations,{'Execution limits':'Çalıştırma sınırları','Time limit (seconds)':'Süre sınırı (saniye)','Maximum agent steps':'En fazla agent adımı','Maximum tool calls':'En fazla araç çağrısı','Mock draft saved for review.':'İncelemeniz için geliştirme simülasyonu taslağı kaydedildi.'});
 Object.assign(translations,{'Replenishment uses the selected stock threshold and 14 days of constant historical demand; it is not a forecast.':'İkmal önerisi seçilen stok eşiğine ve 14 günlük sabit geçmiş talebe dayanır; satış tahmini değildir.'});
 Object.assign(translations,{'Execution history':'Çalıştırma geçmişi'});
+Object.assign(translations, {
+  'Standard steps': 'Standart adımlar', 'Review and edit': 'İncele ve düzenle', 'Edited steps are saved as a new version after a successful test.': 'Düzenlenen adımlar başarılı testten sonra yeni sürüm olarak kaydedilir.',
+  'Wait before step (ms)': 'Adımdan önce bekle (ms)', 'Move up': 'Yukarı taşı', 'Precondition: empty order form. Each step is verified; any mismatch stops and asks you.': 'Ön koşul: boş sipariş formu. Her adım doğrulanır; uyuşmazlıkta durup size sorar.',
+  'Extraction time': 'Ayrıştırma süresi', 'Total preparation': 'Toplam hazırlık', 'Save verification time': 'Kayıt doğrulama süresi',
+  'Stop automatically after silence': 'Sessizlikte otomatik bitir', 'Speech detected': 'Konuşma algılandı', 'Switch to typing': 'Yazılı kullanıma geç',
+  'Transcription time': 'Yazıya çevirme süresi', 'Spoken answer latency': 'Sesli cevap hazırlık süresi',
+  'Desktop Agent': 'Masaüstü Agent', 'Document reading': 'Belge okuma', 'Field extraction': 'Alan ayrıştırma',
+  'localAgentStopped': 'Agent durduruldu.', 'localAgentLimit': 'Agent adım veya süre sınırına ulaştı.',
+});
