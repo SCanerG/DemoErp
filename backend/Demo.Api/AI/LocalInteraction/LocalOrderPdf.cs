@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Demo.Api.AI.Knowledge;
 using Demo.Api.Errors;
+using UglyToad.PdfPig;
 
 namespace Demo.Api.AI.LocalInteraction;
 
@@ -19,9 +20,11 @@ public sealed class LocalOrderPdf(IDocumentExtractor extractor, LocalInteraction
         using var scratch = new LocalScratch();
         var pdf = scratch.File("source.pdf");
         var prefix = scratch.File("page");
-        await File.WriteAllBytesAsync(pdf, bytes, ct);
-        await LocalProcess.Run(options.PdfToPpmExecutable, ["-f", "1", "-l", "6", "-scale-to", "2200", "-png", pdf, prefix], null, ct);
-        var images = Directory.GetFiles(Path.GetDirectoryName(prefix)!, "page-*.png").Order().ToArray();
+        if (LocalProcess.Exists(options.PdfToPpmExecutable)) {
+            await File.WriteAllBytesAsync(pdf, bytes, ct);
+            await LocalProcess.Run(options.PdfToPpmExecutable, ["-f", "1", "-l", "6", "-scale-to", "2200", "-png", pdf, prefix], null, ct);
+        } else await ExtractScans(bytes, prefix, ct);
+        var images = Directory.GetFiles(Path.GetDirectoryName(prefix)!, "page-*").Order().ToArray();
         if (images.Length is < 1 or > 5) throw new BusinessException("localPdfLimit");
 
         var text = new List<string>();
@@ -33,5 +36,21 @@ public sealed class LocalOrderPdf(IDocumentExtractor extractor, LocalInteraction
             text.Add(await File.ReadAllTextAsync(file.FullName, ct));
         }
         return (string.Join('\n', text), watch.ElapsedMilliseconds);
+    }
+
+    // Without Poppler only plain scans are supported: every page must carry one decodable page image.
+    // A page that mixes text or several images is refused instead of being read partially.
+    internal static async Task ExtractScans(byte[] bytes, string prefix, CancellationToken ct)
+    {
+        using var document = PdfDocument.Open(bytes);
+        if (document.NumberOfPages > 5) throw new BusinessException("localPdfLimit");
+        foreach (var page in document.GetPages()) {
+            var found = page.GetImages().Take(2).ToArray();
+            if (found.Length != 1 || !string.IsNullOrWhiteSpace(page.Text)) throw new BusinessException("localToolUnavailable", 503);
+            var raw = found[0].RawBytes.ToArray();
+            if (raw.Length > 2 && raw[0] == 0xFF && raw[1] == 0xD8) await File.WriteAllBytesAsync($"{prefix}-{page.Number}.jpg", raw, ct);
+            else if (found[0].TryGetPng(out var png)) await File.WriteAllBytesAsync($"{prefix}-{page.Number}.png", png, ct);
+            else throw new BusinessException("localToolUnavailable", 503);
+        }
     }
 }

@@ -38,6 +38,12 @@ public static class AgentRouting
 {
     public static bool Mode(string value) => value is "auto" or "inventory" or "sales" or "order" or "collaboration" or "procurement" or "knowledge" or "inventoryknowledge";
     public static bool Period(string value) => value is "auto" or "last30days" or "last3months" or "thismonth" or "previousmonth";
+    // The only intent that may drive the order screen: it must name both the document and an order.
+    public static bool DesktopOrder(string input)
+    {
+        var s=input.ToLowerInvariant();
+        return new[]{"pdf","belge","document"}.Any(s.Contains) && new[]{"sipariş","siparis","order"}.Any(s.Contains);
+    }
     public static string? Simple(string input)
     {
         var s=input.ToLowerInvariant();

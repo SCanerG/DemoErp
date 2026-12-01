@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Demo.Api.AI.Agents;
 using Demo.Api.AI.LocalInteraction;
 using Demo.Api.Errors;
 using Microsoft.AspNetCore.DataProtection;
@@ -71,5 +72,36 @@ public sealed class LocalInteractionTests
         LocalSpeech.ValidateWave(wave);
         wave[22] = 2;
         Assert.Equal("localAudioFormat", Assert.Throws<BusinessException>(() => LocalSpeech.ValidateWave(wave)).Code);
+    }
+
+    [Theory]
+    [InlineData("Bu PDF'teki siparişi incele ve ERP'ye gir.", true)]
+    [InlineData("Yüklediğim belge siparişini hazırla", true)]
+    [InlineData("Siparişleri analiz et", false)]
+    [InlineData("evet", false)]
+    [InlineData("evet, kaydet", false)]
+    public void Desktop_intent_needs_a_document_and_an_order(string message, bool expected) =>
+        Assert.Equal(expected, AgentRouting.DesktopOrder(message));
+
+    [Fact]
+    public async Task Scanned_page_image_is_extracted_without_Poppler()
+    {
+        var folder = Directory.CreateTempSubdirectory("demoerp-test-");
+        try {
+            await LocalOrderPdf.ExtractScans(await File.ReadAllBytesAsync(Fixture("scan"), TestContext.Current.CancellationToken), Path.Combine(folder.FullName, "page"), TestContext.Current.CancellationToken);
+            Assert.True(Assert.Single(folder.GetFiles()).Length > 1000);
+            var refused = await Assert.ThrowsAsync<BusinessException>(async () => await LocalOrderPdf.ExtractScans(
+                await File.ReadAllBytesAsync(Fixture("single"), TestContext.Current.CancellationToken), Path.Combine(folder.FullName, "text"), TestContext.Current.CancellationToken));
+            Assert.Equal("localToolUnavailable", refused.Code);
+        } finally { folder.Delete(recursive: true); }
+    }
+
+    private static string Fixture(string name)
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent) {
+            var path = Path.Combine(directory.FullName, "frontend", "tests", "fixtures", "orders", name + ".pdf");
+            if (File.Exists(path)) return path;
+        }
+        throw new FileNotFoundException(name);
     }
 }

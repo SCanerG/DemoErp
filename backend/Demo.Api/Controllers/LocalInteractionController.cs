@@ -21,13 +21,13 @@ public sealed class LocalInteractionController(LocalInteractionOptions options, 
     });
 
     [HttpPost("order-preview"), Authorize(Policy = AccessPolicies.OrderManage), RequestSizeLimit(5_250_000)]
-    public async Task<OrderIntakePreview> Preview([FromForm] IFormFile file, CancellationToken ct)
+    public async Task<OrderIntakePreview> Preview([FromForm] IFormFile file, [FromForm] string? message, CancellationToken ct)
     {
         if (!options.ComputerUseEnabled) throw new BusinessException("localFeatureDisabled", 404);
         if (!string.Equals(Path.GetExtension(file.FileName), ".pdf", StringComparison.OrdinalIgnoreCase))
             throw new BusinessException("localPdfLimit");
         using var deadline = Deadline(ct);
-        try { return await orders.Prepare(await Read(file, 5 * 1024 * 1024, deadline.Token), User, HttpContext.TraceIdentifier, deadline.Token); }
+        try { return await orders.Prepare(await Read(file, 5 * 1024 * 1024, deadline.Token), message ?? "", User, HttpContext.TraceIdentifier, deadline.Token); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new BusinessException("aiTimeout", 504); }
     }
 
