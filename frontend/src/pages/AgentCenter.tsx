@@ -1,3 +1,4 @@
+import { useVoice, VoiceControls } from '../localInteraction/VoiceControls';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -25,6 +26,7 @@ const paths = new Set(['/purchase-orders', '/reports/sales', '/reports/products'
 export default function AgentCenter() {
   const language = useLanguage(); const { session } = useAuth(); const queryClient = useQueryClient();
   const [mode, setMode] = useState('auto'); const [period, setPeriod] = useState('auto'); const [message, setMessage] = useState('');
+  const voice = useVoice(setMessage);
   const [question, setQuestion] = useState(''); const [runId, setRunId] = useState<string | undefined>(() => { const id = new URLSearchParams(window.location.search).get('execution'); return id && /^[0-9a-f-]{36}$/i.test(id) ? id : undefined; }); const [result, setResult] = useState<Result>();
   const [draftSaving, setDraftSaving] = useState(false);
   const [preparedRunId, setPreparedRunId] = useState<string>();
@@ -53,8 +55,8 @@ export default function AgentCenter() {
       const created = preparedRunId ? { id: preparedRunId } : await api<{ id: string }>('/ai/agents/runs', { method: 'POST', body: JSON.stringify({ mode }), signal: request.signal });
       if (!mounted.current || request.signal.aborted) return;
       setRunId(created.id); setPreparedRunId(undefined); void recent.refetch();
-      const answer = await api<Result>(`/ai/agents/runs/${created.id}/execute`, { method: 'POST', body: JSON.stringify({ message: message.trim(), language, period }), signal: request.signal });
-      if (mounted.current && !request.signal.aborted) setResult(answer);
+      const answer = await api<Result>(`/ai/agents/runs/${created.id}/execute`, { method: 'POST', body: JSON.stringify({ message: message.trim(), language: voice.mode === 'output' || voice.mode === 'dialogue' ? 'tr' : language, period }), signal: request.signal });
+      if (mounted.current && !request.signal.aborted) { setResult(answer); void voice.speak(answer.answer); }
     } catch (error) { if (mounted.current) setFailure(request.signal.aborted ? t('Request cancelled.') : errorText(error)); }
     finally { active.current = false; controller.current = null; if (mounted.current) { setBusy(false); void recent.refetch(); void queryClient.invalidateQueries({ queryKey: ['agent-run', session?.user.id] }); } }
   }
@@ -73,6 +75,7 @@ export default function AgentCenter() {
         <form className="panel space-y-4" onSubmit={e => { e.preventDefault(); void submit(); }}>
           <div className="grid gap-4 sm:grid-cols-2"><label className="block text-sm font-medium" htmlFor="agent-mode">{t('Agent selection')}<select id="agent-mode" className="input mt-2 w-full" disabled={busy} value={mode} onChange={e => setMode(e.target.value)}>{['auto', 'inventory', 'sales', 'order', 'collaboration', 'procurement', 'knowledge', 'inventoryknowledge'].map(value => <option key={value} value={value}>{t(agentLabels[value])}</option>)}</select></label>
             <label className="block text-sm font-medium" htmlFor="agent-period">{t('Sales period')}<select id="agent-period" className="input mt-2 w-full" value={period} disabled={busy} onChange={e => setPeriod(e.target.value)}>{[['auto', 'From the request'], ['last30days', 'Last 30 days'], ['last3months', 'Last three months'], ['thismonth', 'This month'], ['previousmonth', 'Previous month']].map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label></div>
+          <VoiceControls voice={voice} disabled={busy || draftSaving} />
           <label className="block text-sm font-medium" htmlFor="agent-question">{t('Your business question')}</label><textarea id="agent-question" rows={4} maxLength={2000} className="input w-full" value={message} onChange={e => setMessage(e.target.value)} disabled={busy} placeholder={t('Describe the analysis or order draft you need.')} />
           <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-xs text-slate-500">{message.length}/2000 · {t('No business records are changed')}</span><div className="flex gap-3">{busy && <button type="button" className="button-secondary" onClick={() => { if (runId) void api(`/ai/agents/runs/${runId}/cancel`, { method: 'POST' }).catch(() => {}); controller.current?.abort(); }}>{t('Cancel')}</button>}<button className="button" disabled={busy || draftSaving || !available || !message.trim()}>{t('Run analysis')}</button></div></div>
           <details><summary className="cursor-pointer text-sm text-emerald-800">{t('Example requests')}</summary><div className="mt-3 grid gap-2">{examples.map(example => <button key={example} type="button" className="ai-suggestion" disabled={busy} onClick={() => { setMessage(t(example)); setMode('auto'); }}>{t(example)}</button>)}</div></details>

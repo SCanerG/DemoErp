@@ -1,3 +1,4 @@
+import { useVoice, VoiceControls } from '../localInteraction/VoiceControls';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -23,6 +24,7 @@ export default function AiAssistant() {
   const saved = useQuery({ queryKey: ['ai-conversations', session?.user.id], enabled: remember,
     queryFn: ({ signal }) => api<{ id: string; createdAt: string; expiresAt: string; turns: number }[]>('/ai/conversations', { signal }), retry: false });
   const [message, setMessage] = useState('');
+  const voice = useVoice(setMessage);
   const [turns, setTurns] = useState<Turn[]>([]);
   const controller = useRef<AbortController | null>(null);
   const active = useRef(false);
@@ -40,8 +42,9 @@ export default function AiAssistant() {
     const request = new AbortController(); controller.current = request;
     setTurns(previous => [...previous.slice(-19), { question }]); setMessage('');
     try {
-      const response = await mutation.mutateAsync({ question, signal: request.signal, selectedLanguage: language });
+      const response = await mutation.mutateAsync({ question, signal: request.signal, selectedLanguage: voice.mode === 'output' || voice.mode === 'dialogue' ? 'tr' : language });
       if (mounted.current && !request.signal.aborted) {
+        void voice.speak(response.answer);
         setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? { ...turn, response } : turn));
         if (response.conversationId) { setConversationId(response.conversationId); void saved.refetch(); }
       }
@@ -74,6 +77,7 @@ export default function AiAssistant() {
     finally { if (mounted.current) setHistoryBusy(false); }
   }
   return <section className="ai-page">
+    <VoiceControls voice={voice} disabled={mutation.isPending || historyBusy} />
     <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="eyebrow">{t('BUSINESS INSIGHTS')}</p><h1 className="text-3xl font-semibold tracking-tight">{t('AI Assistant')}</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-slate-500">{t('Ask about sales, orders and inventory using authorized ERP reports.')}</p></div><span className="ai-badge">{t('Read only')}</span></div>
     <p className="ai-disclosure">{t('Your question and selected report data may be sent to the configured AI provider. Do not include secrets or personal information. Verify the source reports.')}</p>
     {status.data?.isMock && <p className="error-box" role="status">{t('Development mock — no live language model is connected.')}</p>}

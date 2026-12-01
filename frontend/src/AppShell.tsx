@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
+import { LocalDesktopWorkspace } from './localInteraction/LocalDesktopWorkspace';
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from './Auth';
 import { SuccessNotice } from './SuccessNotice';
@@ -57,7 +58,7 @@ export function AppShell() {
     <a href="#main-content" className="skip-link">{t('Skip to content')}</a>
     <aside className="desktop-sidebar">{brand}{navigation}<button className="collapse-control" aria-label={t(collapsed ? 'Expand navigation' : 'Collapse navigation')} aria-expanded={!collapsed} onClick={() => setCollapsed(v => !v)}><span aria-hidden="true">{collapsed ? '»' : '«'}</span><span>{t('Collapse navigation')}</span></button></aside>
     <div className="shell-body"><header className="shell-header"><button ref={trigger} className="button secondary mobile-menu" aria-label={t('Open navigation')} aria-expanded={mobile} onClick={() => setMobile(true)}>☰</button><div className="header-page"><span>{t('Business workspace')}</span><p>{t(title)}</p></div><div className="header-actions"><LanguageSelector /><details className="account-menu"><summary aria-label={t('Account')}><span className="avatar">{session.user.name.slice(0, 1).toUpperCase()}</span><span className="account-name">{session.user.name}<small>{t(session.user.role)}</small></span></summary><div className="account-popover"><strong>{session.user.name}</strong><p>{t(session.user.role)}</p><p className="break-all">{session.user.email}</p></div></details><button className="logout-control" onClick={logout}>{t('Sign out')}</button></div></header>
-      <SuccessNotice /><main className="workspace" id="main-content" tabIndex={-1}><Suspense fallback={<Loading />}><Outlet /></Suspense></main><footer className="shell-footer">DemoErp <span>· {t('Business workspace')}</span></footer>
+      <SuccessNotice /><main className="workspace" id="main-content" tabIndex={-1}><LocalDesktopWorkspace key={session.user.id} userId={session.user.id} canWrite={session.user.role !== 'Viewer'}><Suspense fallback={<Loading />}><Outlet /></Suspense></LocalDesktopWorkspace></main><footer className="shell-footer">DemoErp <span>· {t('Business workspace')}</span></footer>
     </div>
     <dialog ref={dialog} className="mobile-drawer" aria-label={t('Main')} onCancel={e => { e.preventDefault(); setMobile(false); }}><div className="drawer-heading">{brand}<button className="button secondary" aria-label={t('Close navigation')} onClick={() => setMobile(false)}>×</button></div>{mobile && navigation}</dialog>
   </div>;

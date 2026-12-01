@@ -1,0 +1,213 @@
+import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { api, errorText } from '../api';
+import { t } from '../i18n';
+
+type LocalStatus = { computerUse: boolean; teaching: boolean; transcription: boolean; synthesis: boolean };
+type VoiceMode = 'text' | 'input' | 'output' | 'dialogue';
+type VoicePhase = 'idle' | 'permission' | 'recording' | 'transcribing' | 'synthesizing' | 'playing';
+
+export function useLocalInteraction() {
+  return useQuery({
+    queryKey: ['local-interaction-status'],
+    queryFn: ({ signal }) => api<LocalStatus>('/ai/local/status', { signal }),
+    retry: false,
+    staleTime: 15000,
+  }).data;
+}
+
+function writeTag(view: DataView, offset: number, tag: string) {
+  for (let i = 0; i < tag.length; i++) view.setUint8(offset + i, tag.charCodeAt(i));
+}
+
+async function waveFromRecording(recording: Blob) {
+  const decoder = new AudioContext();
+  try {
+    const decoded = await decoder.decodeAudioData(await recording.arrayBuffer());
+    const length = Math.floor(Math.min(decoded.duration, 30) * 16000);
+    if (length < 1600) throw new Error('localAudioFormat');
+    const context = new OfflineAudioContext(1, length, 16000);
+    const source = context.createBufferSource();
+    source.buffer = decoded;
+    source.connect(context.destination);
+    source.start();
+    const data = (await context.startRendering()).getChannelData(0);
+    const buffer = new ArrayBuffer(44 + length * 2);
+    const view = new DataView(buffer);
+    writeTag(view, 0, 'RIFF');
+    view.setUint32(4, buffer.byteLength - 8, true);
+    writeTag(view, 8, 'WAVEfmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, 16000, true);
+    view.setUint32(28, 32000, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeTag(view, 36, 'data');
+    view.setUint32(40, length * 2, true);
+    for (let i = 0; i < length; i++) view.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, data[i])) * 32767), true);
+    return new Blob([buffer], { type: 'audio/wav' });
+  } finally {
+    await decoder.close();
+  }
+}
+
+type ActiveVoice = { abort: AbortController; recorder?: MediaRecorder; stream?: MediaStream; timer?: number; url?: string; player?: HTMLAudioElement };
+let voiceOwner: { task: ActiveVoice; stop: () => void } | undefined;
+
+function dispose(active: ActiveVoice | undefined) {
+  if (!active) return;
+  active.abort.abort();
+  window.clearTimeout(active.timer);
+  if (active.recorder?.state === 'recording') active.recorder.stop();
+  active.stream?.getTracks().forEach(track => track.stop());
+  if (active.player) {
+    active.player.pause();
+    active.player.removeAttribute('src');
+  }
+  if (active.url) URL.revokeObjectURL(active.url);
+}
+
+export function useVoice(onTranscript: (text: string) => void) {
+  const status = useLocalInteraction();
+  const [mode, setMode] = useState<VoiceMode>('text');
+  const [phase, setPhase] = useState<VoicePhase>('idle');
+  const [error, setError] = useState('');
+  const [playback, setPlayback] = useState<string>();
+  const active = useRef<ActiveVoice>(undefined);
+  const selected = useRef<VoiceMode>('text');
+
+  useEffect(() => () => {
+    if (voiceOwner?.task === active.current) voiceOwner = undefined;
+    dispose(active.current);
+  }, []);
+
+  function stop() {
+    if (voiceOwner?.task === active.current) voiceOwner = undefined;
+    dispose(active.current);
+    active.current = undefined;
+    setPlayback(undefined);
+    setPhase('idle');
+  }
+
+  function start(phase: VoicePhase) {
+    voiceOwner?.stop();
+    const task: ActiveVoice = { abort: new AbortController() };
+    active.current = task;
+    voiceOwner = { task, stop };
+    setPhase(phase);
+    return task;
+  }
+
+  function changeMode(value: VoiceMode) {
+    stop();
+    selected.current = value;
+    setMode(value);
+    setError('');
+  }
+
+  function finishRecording() {
+    const task = active.current;
+    if (task?.recorder?.state !== 'recording') return;
+    window.clearTimeout(task.timer);
+    task.recorder.stop();
+    task.stream?.getTracks().forEach(track => track.stop());
+  }
+
+  async function record() {
+    if (active.current || !status?.transcription || !['input', 'dialogue'].includes(selected.current)) return;
+    setError('');
+    const task = start('permission');
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('localMicrophoneUnavailable');
+      task.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      if (task.abort.signal.aborted) {
+        task.stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      const recorder = new MediaRecorder(task.stream);
+      task.recorder = recorder;
+      const chunks: BlobPart[] = [];
+      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+      recorder.onerror = () => {
+        if (task.abort.signal.aborted) return;
+        stop();
+        setError(t('localMicrophoneUnavailable'));
+      };
+      recorder.onstop = () => void (async () => {
+        if (task.abort.signal.aborted) return;
+        setPhase('transcribing');
+        try {
+          const form = new FormData();
+          form.append('file', await waveFromRecording(new Blob(chunks, { type: recorder.mimeType })), 'sample.wav');
+          const result = await api<{ text: string }>('/ai/local/transcribe', { method: 'POST', body: form, signal: task.abort.signal });
+          if (!task.abort.signal.aborted) onTranscript(result.text);
+        } catch (err) {
+          if (!task.abort.signal.aborted) setError(errorText(err));
+        } finally {
+          if (!task.abort.signal.aborted) stop();
+        }
+      })();
+      recorder.start();
+      task.timer = window.setTimeout(finishRecording, 30000);
+      setPhase('recording');
+    } catch (err) {
+      if (task.abort.signal.aborted) return;
+      stop();
+      setError(err instanceof DOMException && err.name === 'NotAllowedError' ? t('localMicrophoneDenied') : errorText(err));
+    }
+  }
+
+  async function speak(text: string) {
+    if (!text.trim() || !status?.synthesis || !['output', 'dialogue'].includes(selected.current)) return;
+    stop();
+    setError('');
+    const task = start('synthesizing');
+    try {
+      const audio = await api<Blob>('/ai/local/synthesize', {
+        method: 'POST', body: JSON.stringify({ text: text.slice(0, 2000) }), signal: task.abort.signal,
+      }, 'blob');
+      if (task.abort.signal.aborted) return;
+      task.url = URL.createObjectURL(audio);
+      setPlayback(task.url);
+      setPhase('playing');
+    } catch (err) {
+      if (task.abort.signal.aborted) return;
+      stop();
+      setError(errorText(err));
+    }
+  }
+
+  return {
+    status, mode, phase, error, playback, changeMode, record, finishRecording, stop, speak,
+    attachPlayer: (element: HTMLAudioElement | null) => { if (element && active.current) active.current.player = element; },
+  };
+}
+
+export function VoiceControls({ voice, disabled }: { voice: ReturnType<typeof useVoice>; disabled: boolean }) {
+  const { mode, phase, status } = voice;
+  if (!status?.transcription && !status?.synthesis) return null;
+  const modes: [VoiceMode, string, boolean][] = [
+    ['text', 'Text only', true],
+    ['input', 'Voice prompt', status.transcription],
+    ['output', 'Spoken answer', status.synthesis],
+    ['dialogue', 'Turn-based voice', status.transcription && status.synthesis],
+  ];
+  return <div className="space-y-2">
+    <div className="flex flex-wrap items-center gap-3">
+      <label className="flex items-center gap-2 text-sm">{t('Communication mode')}
+        <select className="input" value={mode} onChange={e => voice.changeMode(e.target.value as VoiceMode)}>
+          {modes.filter(([, , available]) => available).map(([value, label]) => <option value={value} key={value}>{t(label)}</option>)}
+        </select>
+      </label>
+      {['input', 'dialogue'].includes(mode) && <button type="button" className="button-secondary" disabled={disabled || !['idle', 'recording'].includes(phase)}
+        onClick={() => phase === 'recording' ? voice.finishRecording() : void voice.record()}>{t(phase === 'recording' ? 'Finish recording' : 'Start microphone')}</button>}
+      {phase !== 'idle' && <button type="button" className="button-secondary" onClick={voice.stop}>{t(phase === 'playing' ? 'Stop playback' : 'Cancel voice')}</button>}
+      {phase !== 'idle' && <span role="status" className="text-sm">{t({ permission: 'Waiting for microphone permission', recording: 'Microphone recording',
+        transcribing: 'Transcribing locally', synthesizing: 'Preparing spoken answer', playing: 'Spoken answer ready' }[phase])}</span>}
+    </div>
+    {voice.playback && <audio ref={voice.attachPlayer} controls autoPlay src={voice.playback} onEnded={voice.stop} />}
+    {voice.error && <p role="alert" className="error-box">{voice.error}</p>}
+  </div>;
+}

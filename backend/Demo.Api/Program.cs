@@ -81,6 +81,15 @@ builder.Services.AddScoped<Demo.Api.AI.Agents.IOrderDraftReader, Demo.Api.AI.Age
 builder.Services.AddScoped<Demo.Api.AI.Agents.IntelligentOrderDraftAgent>();
 builder.Services.AddScoped<Demo.Api.AI.Agents.AgentOrchestrator>();
 builder.Services.AddScoped<Demo.Api.AI.Agents.WorkflowProposals>();
+builder.Services.Configure<Demo.Api.AI.LocalInteraction.LocalInteractionOptions>(builder.Configuration.GetSection("LocalInteraction"));
+builder.Services.AddSingleton(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Demo.Api.AI.LocalInteraction.LocalInteractionOptions>>().Value);
+builder.Services.AddDataProtection();
+builder.Services.AddSingleton<Demo.Api.AI.LocalInteraction.LocalSpeech>();
+builder.Services.AddSingleton<Demo.Api.AI.LocalInteraction.ISpeechToTextProvider>(sp => sp.GetRequiredService<Demo.Api.AI.LocalInteraction.LocalSpeech>());
+builder.Services.AddSingleton<Demo.Api.AI.LocalInteraction.ITextToSpeechProvider>(sp => sp.GetRequiredService<Demo.Api.AI.LocalInteraction.LocalSpeech>());
+builder.Services.AddScoped<Demo.Api.AI.LocalInteraction.LocalOrderPdf>();
+builder.Services.AddScoped<Demo.Api.AI.LocalInteraction.DesktopOrderAssistant>();
+builder.Services.AddSingleton<Demo.Api.AI.LocalInteraction.OrderIntakeTickets>();
 builder.Services.AddSingleton(sp=>Demo.Api.AI.Knowledge.KnowledgeOptions.Read(sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddHttpClient<Demo.Api.AI.Knowledge.OllamaEmbeddings>(client=>client.Timeout=Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(()=>new SocketsHttpHandler{AllowAutoRedirect=false,UseProxy=false});
