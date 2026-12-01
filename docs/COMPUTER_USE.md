@@ -1,33 +1,65 @@
 # Local computer use
 
-The browser Desktop Agent prepares a sales order in the signed-in DemoERP session. Open Agent Control Center, select a synthetic purchase order PDF and enter or dictate a request to prepare it. Review the customer, product quantities, PDF and ERP prices, and total. Select the review checkbox and use **Approve and save in ERP**. The normal order screen displays the resulting pending order number.
+The browser Desktop Agent prepares a sales order in the signed-in DemoERP session. In Agent Control Center, select a synthetic purchase order PDF, then type or dictate a request that names the document and the order. Review the customer, product quantities, PDF and ERP prices and total. Tick the review box and use **Approve and save in ERP**. The normal order screen shows the new pending order number.
 
 ```mermaid
 flowchart LR
-    U[Signed-in user] --> P[PDF intake]
-    P --> X[PdfPig or local OCR]
-    X --> M[Ollama field extraction]
-    M --> R[Existing ERP draft reader]
-    R --> D[Browser order provider]
-    D --> H[Explicit review]
-    H --> F[Existing order form]
-    F --> O[Order service and audit]
+    U[Typed or transcribed prompt] --> S[Server intent check]
+    P[PDF] --> X[PdfPig or local OCR]
+    S --> X --> M[Ollama field extraction] --> R[ERP draft reader]
+    R --> H[Desktop harness fills the order form]
+    H --> A[Human review and trusted click]
+    A --> F[Existing order form] --> O[Order service, duplicate guard, audit]
+    S -.-> C[Agent Control Center run history and cancel]
 ```
+
+## What is deterministic
+
+Only field extraction calls the model, once per document. Intent check, validation, customer and product resolution, prices, totals, screen verification, approval, save and result verification are application code. The model returns no UI actions and runs no operating system command.
+
+## Desktop Agent tools
+
+`frontend/src/localInteraction/desktopAgent.ts` defines `ComputerUseProvider` (screen capture, screen understanding, action execution) and `DesktopHarness` with these tools:
+
+`capture_screen`, `inspect_ui`, `find_element`, `click_element`, `type_text`, `press_key`, `scroll`, `read_text`, `wait_for_element`, `switch_window`, `verify_screen`, `request_user_approval`, `stop_execution`.
+
+Rules enforced by the harness:
+
+- Only the declared order screen routes and `data-local-control` markers are reachable.
+- Writes are limited to customer, product and quantity, and each write is read back.
+- Clicks are limited to **Add item** and **Create order**. The latter needs one approval granted by a trusted browser gesture, and the approval is used once.
+- `press_key` allows Tab and Escape, so Enter cannot bypass approval.
+- 300 tool steps and 60 seconds per phase. A save is never retried.
+- Escape or **Stop Desktop Agent** stops the harness, the request, the microphone and playback.
+
+The browser `capture_screen` is a structured snapshot of the declared controls, not an image. Element resolution order today is: DOM markers, then a taught workflow for step order, then stop and ask the user. OCR of screens and a vision model are not implemented. The configured Qwen3 model reads text only.
 
 ## Setup
 
-The flags default to false. Configure the Windows API process before starting it. Keep the Ollama endpoint on its existing numeric loopback address.
+Flags default to off. Set them before starting the native Windows API.
 
 ```powershell
 $env:LocalInteraction__ComputerUseEnabled = 'true'
-$env:LocalInteraction__PdfToPpmExecutable = (Get-Command pdftoppm.exe).Source
+```
+
+```powershell
 $env:LocalInteraction__TesseractExecutable = 'C:\Tools\Tesseract-OCR\tesseract.exe'
 $env:TESSDATA_PREFIX = 'C:\Tools\Tesseract-OCR\tessdata'
 ```
 
-Install Tesseract with the Turkish and English data before testing scanned documents. Text PDFs work without Poppler or Tesseract. The API accepts files up to 5 MiB and up to five pages. Exact active catalog names are supported in this version. The ERP product master currently has no SKU field for resolving code-only documents. Ambiguous and unmatched records stop preparation.
+Install Tesseract with Turkish and English data for scanned documents. Poppler is optional (`LocalInteraction__PdfToPpmExecutable`). Without it, a scanned page must consist of exactly one embedded image and no text; other layouts are refused. The API accepts up to 5 MiB and five pages.
 
-The browser provider verifies the order route, allowed controls, line amounts and total. A user-bound, expiring review ticket ties the existing order save to the reviewed customer, warehouse, quantities and prices. The order transaction uses advisory locks and an audit marker to prevent repeat submissions for the same PDF or customer reference. Uncertain saves stop for manual inspection of the normal order list. Browser automation uses the normal form, and that form makes its existing API request.
+The disposable acceptance run starts its own PostgreSQL on port 55601, the API on 5082 and the frontend on 3028. `ToolRoot` holds the extracted Whisper, eSpeak NG and Tesseract folders, `ggml-base.bin` and a synthetic microphone WAV.
+
+```powershell
+.\scripts\test-local-interaction.ps1 -ToolRoot ..\work\local-interaction-tools
+```
+
+## Safety behaviour
+
+Ambiguous or unmatched customers and products stop preparation. A differing document price is reported and the ERP price is kept. A price change after review, a ticket of another user and a repeated document or customer reference are refused by the server. If the save result cannot be verified, the agent asks you to check the order list and does not retry. PDF content is treated as untrusted data.
+
+The server records each preparation as a `desktop` run with document, extraction and order steps, so it appears in Agent Control Center and can be cancelled. Individual browser clicks are not stored in the audit log; the order creation is.
 
 ## Native Windows diagnostic
 
@@ -35,8 +67,6 @@ The browser provider verifies the order route, allowed controls, line amounts an
 dotnet run --project tools/DemoErp.WindowsComputerUse -- --self-test
 ```
 
-Run this in an interactive Windows session. The worker launches and allowlists its own synthetic WPF window, finds controls by Automation ID, exercises Windows UI Automation value and invoke patterns, captures the window to memory and verifies the visible result. The command emits timing, CPU and memory measurements. The worker has no network listener. It does not handle arbitrary applications, OCR of arbitrary screens, or native ERP order entry. A backend bridge and a general Windows allowlist would be separate work.
+The worker starts its own synthetic WPF window and uses UI Automation value and invoke patterns plus window capture. It is a separate diagnostic: it does not implement the TypeScript provider contract, has no connection to the backend and does not enter ERP orders. A native provider with an authenticated channel to the backend and a window allowlist is future work.
 
-DOM and Windows accessibility selectors cover the current test surfaces. FlaUI is an alternative .NET UIA wrapper. OpenCV and a vision model would be fallbacks for inaccessible interfaces. Neither is required for the tested browser workflow. The configured Qwen3 models process text. The scope and measurements are recorded in [local AI test results](LOCAL_AI_TEST_RESULTS.md).
-
-[Tesseract Windows distribution guidance](https://tesseract-ocr.github.io/tessdoc/Installation.html) · [Playwright locators](https://playwright.dev/docs/locators) · [FlaUI](https://github.com/FlaUI/FlaUI)
+Results are in [local AI test results](LOCAL_AI_TEST_RESULTS.md).

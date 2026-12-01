@@ -1,19 +1,30 @@
 # Local Turkish voice
 
-AI Assistant, Agent Control Center and the PDF workspace share microphone capture and playback controls. Voice prompt turns capture a short recording and place the transcription in the editable prompt. Spoken answers read the existing Harness response in Turkish. Turn-based voice combines the two. Explicitly submit the reviewed prompt. Audio playback can be stopped. The UI stops any recording before beginning playback and uses one audio operation at a time.
+AI Assistant, Agent Control Center and the PDF workspace share the same controls: communication mode (text only, voice prompt, spoken answer, turn-based voice), microphone start and finish, cancel, optional automatic stop after silence, a speech-detected indicator, stop playback and switch to typing.
 
 ```mermaid
 flowchart LR
-    M[Browser microphone] --> W[Local Whisper]
+    M[Browser microphone] --> D[Energy VAD in the page]
+    M --> W[whisper.cpp on CPU]
     W --> E[Editable transcript]
-    E --> H[Existing authenticated Harness]
-    H --> T[Local Turkish synthesis]
-    T --> A[Browser audio player]
+    E --> H[Same authenticated Harness as typed text]
+    H --> T[Local Turkish synthesis] --> A[Browser audio player]
 ```
+
+The transcript is never submitted automatically. A spoken "yes" cannot approve a save: approval is a trusted click on the review box and button, and the server refuses approval phrases as a desktop request. One audio operation runs at a time and recording stops before playback, so speaker output is not captured as a command. The Web Speech API is not used.
+
+## Provider modules
+
+| Role | Contract | Implementation |
+| --- | --- | --- |
+| Speech to text | `ISpeechToTextProvider` | whisper.cpp, multilingual Base, GPU disabled |
+| Text to speech | `ITextToSpeechProvider` | eSpeak NG; Piper optional |
+| Turn detection | `VoiceActivityDetector` | `EnergyVad` in the browser; Silero VAD is not integrated |
+| Session and playback | `useVoice` | Turn-based, cancellable |
 
 ## CPU setup on Windows
 
-Download the CPU x64 archive from [whisper.cpp v1.7.6](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.7.6). Download the multilingual [Whisper Base model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-base.bin). Use the multilingual model without an `.en` suffix. Extract [eSpeak NG 1.52.0](https://github.com/espeak-ng/espeak-ng/releases/tag/1.52.0) and retain its `espeak-ng-data` directory. Set absolute executable and model paths before starting the native API.
+Download the CPU x64 archive of [whisper.cpp v1.7.6](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.7.6), the multilingual [Base model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-base.bin) (148 MB, not an `.en` model) and [eSpeak NG 1.52.0](https://github.com/espeak-ng/espeak-ng/releases/tag/1.52.0) with its `espeak-ng-data` folder.
 
 ```powershell
 $env:LocalInteraction__VoiceEnabled = 'true'
@@ -22,6 +33,16 @@ $env:LocalInteraction__WhisperModel = 'C:\Tools\whisper\ggml-base.bin'
 $env:LocalInteraction__EspeakExecutable = 'C:\Tools\eSpeak NG\espeak-ng.exe'
 ```
 
-The browser captures up to 30 seconds in a secure context and converts the recording to 16 kHz mono PCM WAV. Whisper runs explicitly with GPU disabled. The API uses short-lived working files and deletes them after processing. Logging records durations without audio or transcripts. The existing opt-in AI conversation history governs storage after an edited prompt is submitted. Full-duplex streaming, automatic voice-activity turn boundaries, and interruption during synthesis are future work. The browser can cancel a pending speech request or stop playback.
+Recordings are limited to 30 seconds, converted to 16 kHz mono PCM, processed in temporary files that are deleted afterwards, and logged only as durations. Once downloaded, all components run offline.
 
-Whisper code and pretrained weights are released under MIT. eSpeak NG supports Turkish and is GPL-licensed. Commercial use is possible subject to the distribution obligations of that license. eSpeak was chosen for the reproducible local sample. Its Turkish voice is synthetic and a reviewed transcription is important. Piper is optional through `LocalInteraction__PiperExecutable` and `LocalInteraction__PiperModel`. Only configure a voice approved for the intended use. The widely distributed DFKI Turkish voice card lists a noncommercial dataset license, so it is excluded from the default setup. [Whisper license](https://github.com/openai/whisper#license) · [eSpeak NG supported languages](https://github.com/espeak-ng/espeak-ng/blob/master/docs/languages.md) · [eSpeak NG license](https://github.com/espeak-ng/espeak-ng/blob/master/COPYING) · [Piper Turkish voice card](https://huggingface.co/rhasspy/piper-voices/blob/main/tr/tr_TR/dfki/medium/MODEL_CARD)
+## Quality
+
+The eSpeak NG Turkish voice is robotic. In a synthetic round trip Whisper Base failed to understand it, while it transcribed the Windows Turkish voice far better ([measurements](LOCAL_AI_TEST_RESULTS.md)). Treat the spoken answer as a demonstration and always read the written answer. No test with human speakers has been run.
+
+## Licences
+
+Checked on 1 December 2026. whisper.cpp and Whisper weights are MIT. eSpeak NG is GPL-3.0-or-later: it is run as a separate process here, and redistributing it carries GPL obligations. The only Turkish Piper voice listed, `dfki`, has a [CC BY-NC-SA 4.0 dataset licence](https://huggingface.co/rhasspy/piper-voices/raw/main/tr/tr_TR/dfki/medium/MODEL_CARD) (non-commercial), so it is not a default. Confirm licences before any commercial distribution.
+
+## Not implemented
+
+Streaming recognition, low-latency duplex conversation and interrupting the agent by speaking over it. The provider contracts leave room for them.

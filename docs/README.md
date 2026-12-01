@@ -11,6 +11,7 @@ Start with the current guides below. Phase documents preserve implementation dec
 | First run | [Getting started](GETTING_STARTED.md) · [Windows installation, Turkish](INSTALLATION.tr.md) |
 | Architecture | [Overview](ARCHITECTURE.md) · [Seven detailed diagrams](architecture/README.md) |
 | AI services | [Agent responsibilities and workflows](AI_AGENTS.md) · [Local Ollama](LOCAL_OLLAMA.md) · [OpenAI Responses](OPENAI_INTEGRATION.md) |
+| Local interaction | [Computer use](COMPUTER_USE.md) · [Teaching Mode](TEACHING_MODE.md) · [Turkish voice](VOICE_COMMUNICATION.md) · [Test results](LOCAL_AI_TEST_RESULTS.md) |
 | Knowledge | [RAG guide](RAG.md) · [Ingestion, retrieval, access and limitations](ENTERPRISE_RAG.md) |
 | Automation | [Proactive monitoring](PROACTIVE_OPERATIONS.md) · [Visual Workflow Designer](VISUAL_WORKFLOWS.md) |
 | Quality | [Testing](TESTING.md) · [AI evaluations and observability](AI_QUALITY.md) · [Executed results](../VERIFICATION.md) |
