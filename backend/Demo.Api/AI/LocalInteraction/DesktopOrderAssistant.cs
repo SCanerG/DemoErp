@@ -40,7 +40,7 @@ public sealed class DesktopOrderAssistant(LocalOrderPdf pdf, AiAssistantOptions 
 {
     private static readonly AiToolDefinition ExtractOrder = new("extract_order_document", "Extract one sales order's literal fields from the document.",
         """
-        {"type":"object","additionalProperties":false,"required":["reference","customer","currency","lines"],"properties":{
+        {"type":"object","additionalProperties":false,"required":["reference","customer","lines"],"properties":{
           "reference":{"type":"string","description":"Literal purchase order reference printed on the document."},
           "customer":{"type":"string","description":"Exact legal buyer name printed on the document."},
           "currency":{"type":"string","description":"ISO code exactly as expressed by the document, or an empty string if no prices are quoted."},
@@ -77,8 +77,16 @@ public sealed class DesktopOrderAssistant(LocalOrderPdf pdf, AiAssistantOptions 
             tokens = turn.TotalTokens ?? 0;
             if (turn.Calls.Count != 1 || turn.Calls[0].Name != ExtractOrder.Name) throw new BusinessException("localOrderFields", 422);
             var document = Parse(turn.Calls[0].Arguments, text);
-            var draft = await drafts.Prepare(new("order", "auto", document.Customer,
-                document.Lines.Select(line => new DraftIntentLine(line.Product, line.Quantity)).ToList()), user, ct);
+            var requested = new AgentPlan("order", "auto", document.Customer,
+                document.Lines.Select(line => new DraftIntentLine(line.Product, line.Quantity)).ToList());
+            var draft = await drafts.Prepare(requested, user, ct);
+            if (ocrMs > 0 && draft.Clarifications.Any(issue => issue is { Field: "product", Reason: "notFound" }))
+            {
+                var normalized = requested.Lines.Select(line => line with { Product = System.Text.RegularExpressions.Regex.Replace(
+                    line.Product, @"(?<=\d)\s*[xX]\s*(?=\d)", "×") }).ToList();
+                if (!normalized.SequenceEqual(requested.Lines))
+                    draft = await drafts.Prepare(requested with { Lines = normalized }, user, ct);
+            }
             if (draft.Clarifications.Count > 0 || draft.CustomerId is not Guid customer || draft.WarehouseId is not Guid warehouse ||
                 !Same(draft.Customer, document.Customer) || draft.Lines.Count != document.Lines.Count ||
                 draft.Lines.Where((line, i) => !Same(line.Product, document.Lines[i].Product)).Any())
@@ -101,13 +109,18 @@ public sealed class DesktopOrderAssistant(LocalOrderPdf pdf, AiAssistantOptions 
         try {
             using var tree = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 5 });
             var root = tree.RootElement;
-            if (!Exact(root, "reference", "customer", "currency", "lines") ||
+            if ((!Exact(root, "reference", "customer", "currency", "lines") && !Exact(root, "reference", "customer", "lines")) ||
                 root.GetProperty("lines").ValueKind != JsonValueKind.Array ||
                 !root.GetProperty("lines").EnumerateArray().All(line => Exact(line, "product", "quantity", "unitPrice"))) throw new JsonException();
             var document = root.Deserialize<DocumentOrder>(Json);
             var evidence = KeyText(source);
+            var currencyCodes = System.Text.RegularExpressions.Regex.Matches(source, @"\b(?:USD|TRY|EUR|GBP)\b")
+                .Select(match => match.Value).Distinct().ToArray();
+            if (document is not null && !root.TryGetProperty("currency", out _))
+                document = document with { Currency = currencyCodes.Length == 1 ? currencyCodes[0] : "" };
             if (document is null || document.Reference is not { Length: >= 3 and <= 80 } ||
                 document.Customer is not { Length: >= 3 and <= 150 } || document.Currency is not ("" or "USD" or "TRY" or "EUR" or "GBP") ||
+                (document.Currency.Length > 0 && !currencyCodes.Contains(document.Currency)) ||
                 !Present(evidence, document.Reference) || !Present(evidence, document.Customer) ||
                 document.Lines is not { Count: >= 1 and <= 10 } ||
                 document.Lines.Any(line => line is null || line.Product is not { Length: >= 3 and <= 120 } ||
@@ -125,6 +138,6 @@ public sealed class DesktopOrderAssistant(LocalOrderPdf pdf, AiAssistantOptions 
         value.ValueKind == JsonValueKind.Object && value.EnumerateObject().Select(p => p.Name).Order().SequenceEqual(names.Order());
     private static bool Present(string document, string value) => KeyText(value) is { Length: >= 3 } key && document.Contains(key, StringComparison.Ordinal);
     private static bool Same(string? left, string right) => left is not null && KeyText(left) == KeyText(right);
-    private static string KeyText(string value) => string.Concat(value.Normalize().ToLowerInvariant().Where(char.IsLetterOrDigit));
+    private static string KeyText(string value) => string.Concat(value.Normalize().Replace('×', 'x').ToLowerInvariant().Where(char.IsLetterOrDigit));
     private static Guid Key(string value) => new(SHA256.HashData(Encoding.UTF8.GetBytes(value)).AsSpan(0, 16));
 }

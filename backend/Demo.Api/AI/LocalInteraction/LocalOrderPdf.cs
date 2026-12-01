@@ -9,7 +9,7 @@ public sealed class LocalOrderPdf(IDocumentExtractor extractor, LocalInteraction
     public async Task<(string Text, long OcrMilliseconds)> Read(byte[] bytes, CancellationToken ct)
     {
         IReadOnlyList<ExtractedSection> pages;
-        try { pages = extractor.Extract(bytes, "order.pdf", ct); }
+        try { pages = extractor.Extract(bytes, "order.pdf", ct, retainPdfLines: true); }
         catch (BusinessException ex) when (ex.Code == "knowledgeOcrRequired") { pages = []; }
         if (pages.Count > 5) throw new BusinessException("localPdfLimit");
         if (pages.Count > 0 && pages.All(page => !string.IsNullOrWhiteSpace(page.Text)))

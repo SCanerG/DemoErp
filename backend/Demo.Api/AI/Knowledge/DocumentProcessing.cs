@@ -5,13 +5,14 @@ using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using Demo.Api.Errors;
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 namespace Demo.Api.AI.Knowledge;
 
-public interface IDocumentExtractor { List<ExtractedSection> Extract(byte[] data,string filename,CancellationToken ct); }
+public interface IDocumentExtractor { List<ExtractedSection> Extract(byte[] data,string filename,CancellationToken ct,bool retainPdfLines=false); }
 public interface IKnowledgeChunker { List<TextChunk> Split(List<ExtractedSection> sections); }
 public sealed class DocumentExtractor(KnowledgeOptions options):IDocumentExtractor
 {
-    public List<ExtractedSection> Extract(byte[] data,string filename,CancellationToken ct) {
+    public List<ExtractedSection> Extract(byte[] data,string filename,CancellationToken ct,bool retainPdfLines=false) {
         if(data.Length==0||data.Length>options.MaxFileBytes)throw new BusinessException("knowledgeFileSize",400);
         var extension=Path.GetExtension(filename).ToLowerInvariant();var result=new List<ExtractedSection>();
         try {
@@ -22,7 +23,8 @@ public sealed class DocumentExtractor(KnowledgeOptions options):IDocumentExtract
                 if(new[]{"/Encrypt","/JavaScript","/JS ","/Launch","/EmbeddedFile","/RichMedia","/XFA"}.Any(raw.Contains))throw new FormatException();
                 using var pdf=PdfDocument.Open(stream,new ParsingOptions{UseLenientParsing=false});
                 if(pdf.NumberOfPages>200)throw new BusinessException("knowledgeDocumentLimit");
-                foreach(var page in pdf.GetPages()){ct.ThrowIfCancellationRequested();result.Add(new("Page "+page.Number,page.Text));CheckLength(result);}
+                foreach(var page in pdf.GetPages()){ct.ThrowIfCancellationRequested();result.Add(new("Page "+page.Number,
+                    retainPdfLines ? ContentOrderTextExtractor.GetText(page, addDoubleNewline:false) : page.Text));CheckLength(result);}
             } else if(extension==".docx") {
                 if(!data.AsSpan().StartsWith("PK"u8))throw new FormatException();
                 using(var zip=new ZipArchive(stream,ZipArchiveMode.Read,true)) {
