@@ -18,7 +18,7 @@ The transcript is never submitted automatically. A spoken "yes" cannot approve a
 | Role | Contract | Implementation |
 | --- | --- | --- |
 | Speech to text | `ISpeechToTextProvider` | whisper.cpp, multilingual Base, GPU disabled |
-| Text to speech | `ITextToSpeechProvider` | eSpeak NG; Piper optional |
+| Text to speech | `ITextToSpeechProvider` | Piper, then an installed Windows voice, then eSpeak NG, whichever is configured first |
 | Turn detection | `VoiceActivityDetector` | `EnergyVad` in the browser; Silero VAD is not integrated |
 | Session and playback | `useVoice` | Turn-based, cancellable |
 
@@ -33,11 +33,21 @@ $env:LocalInteraction__WhisperModel = 'C:\Tools\whisper\ggml-base.bin'
 $env:LocalInteraction__EspeakExecutable = 'C:\Tools\eSpeak NG\espeak-ng.exe'
 ```
 
+### Windows Turkish voice (optional)
+
+On a Windows host with the Turkish voice installed (Settings, Time and language, Speech), the API can use it instead of eSpeak NG. It runs offline through Windows PowerShell 5.1 and takes precedence over eSpeak NG when set.
+
+```powershell
+$env:LocalInteraction__WindowsVoice = 'Microsoft Tolga'
+```
+
+It is not available to the Linux Docker backend, and an unknown voice name fails with a controlled error. **Licensing is unverified:** no official Microsoft statement granting commercial use of audio from the built-in voices was found; a [community answer](https://learn.microsoft.com/en-us/answers/questions/326449/using-microsoft-tts-for-commercial-use) says commercial use needs a separate licence. Use it for local evaluation only until that is clarified.
+
 Recordings are limited to 30 seconds, converted to 16 kHz mono PCM, processed in temporary files that are deleted afterwards, and logged only as durations. Once downloaded, all components run offline.
 
 ## Quality
 
-The eSpeak NG Turkish voice is robotic. In a synthetic round trip Whisper Base failed to understand it, while it transcribed the Windows Turkish voice far better ([measurements](LOCAL_AI_TEST_RESULTS.md)). Treat the spoken answer as a demonstration and always read the written answer. No test with human speakers has been run.
+The Windows voice is much easier to understand. The eSpeak NG Turkish voice is robotic. In a synthetic round trip Whisper Base failed to understand it, while it transcribed the Windows Turkish voice far better ([measurements](LOCAL_AI_TEST_RESULTS.md)). Treat the spoken answer as a demonstration and always read the written answer. No test with human speakers has been run.
 
 ## Licences
 

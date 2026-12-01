@@ -96,6 +96,29 @@ public sealed class LocalInteractionTests
         } finally { folder.Delete(recursive: true); }
     }
 
+    [Fact]
+    public void Windows_voice_is_off_unless_configured()
+    {
+        Assert.False(((ITextToSpeechProvider)new LocalSpeech(new())).Ready);
+        Assert.False(((ITextToSpeechProvider)new LocalSpeech(new() { WindowsVoice = " " })).Ready);
+        Assert.Equal(OperatingSystem.IsWindows(), ((ITextToSpeechProvider)new LocalSpeech(new() { WindowsVoice = "Microsoft Tolga" })).Ready);
+    }
+
+    [Fact]
+    public async Task Live_Windows_Turkish_voice_produces_speech()
+    {
+        var voice = Environment.GetEnvironmentVariable("LOCAL_WINDOWS_VOICE");
+        Assert.SkipUnless(OperatingSystem.IsWindows() && !string.IsNullOrWhiteSpace(voice), "Opt in with LOCAL_WINDOWS_VOICE.");
+        var speech = new LocalSpeech(new() { WindowsVoice = voice });
+        var wave = await speech.Synthesize("Sipariş toplamı 115,50 dolar. Şu ürün: Çift Oluklu Koli. Kaydetmeden önce inceleyin.",
+            TestContext.Current.CancellationToken);
+        Assert.True(wave.AsSpan().StartsWith("RIFF"u8));
+        Assert.True(wave.Length > 40_000);
+        var missing = await Assert.ThrowsAsync<BusinessException>(async () =>
+            await new LocalSpeech(new() { WindowsVoice = "No Such Voice" }).Synthesize("Merhaba", TestContext.Current.CancellationToken));
+        Assert.Equal("localToolFailed", missing.Code);
+    }
+
     private static string Fixture(string name)
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent) {

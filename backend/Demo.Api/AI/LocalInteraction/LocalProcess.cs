@@ -15,6 +15,7 @@ public sealed class LocalInteractionOptions
     public string? PiperExecutable { get; set; }
     public string? PiperModel { get; set; }
     public string? EspeakExecutable { get; set; }
+    public string? WindowsVoice { get; set; }
     public string? PdfToPpmExecutable { get; set; }
     public string? TesseractExecutable { get; set; }
 }

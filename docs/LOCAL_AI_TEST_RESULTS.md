@@ -13,10 +13,11 @@ Windows 11 Pro, Intel i7-9750H (12 logical processors), 23.9 GB RAM, NVIDIA GTX 
 | Suite | Kind | Result |
 | --- | --- | --- |
 | Backend, full | Unit and integration on real PostgreSQL, stand-in model | 756 total, 749 passed, 6 skipped (opt-in live model tests), 1 failed |
-| Backend, local interaction classes | Same, rerun after the last backend change | 18 passed |
+| Backend, local interaction classes | Same, rerun after the last backend change, including live Windows voice synthesis | 20 passed |
 | Frontend Vitest | Unit, fake screen | 35 passed |
 | Typecheck, lint, production build | Static | passed |
 | Browser acceptance | Real Ollama, Whisper, eSpeak NG, Tesseract, ERP UI | 9 passed |
+| Browser acceptance with the Windows voice for spoken answers | Same, `-WindowsVoice` | 9 passed |
 | Combined scenario, unedited transcript | Same, microphone fed by a Windows Turkish voice file | 1 passed |
 | Windows UI Automation self-test | Real UIA on its own synthetic window | passed |
 
@@ -55,7 +56,7 @@ Not tested: unknown or ambiguous customer in a live run, a PDF with missing fiel
 | UI write actions | 3 for one line, 6 for two lines |
 | Vision model calls | 0 (not implemented) |
 | Speech to text, clips of a few seconds | 3.6 to 6.7 s in the API, 2.5 to 3.3 s CLI |
-| Speech synthesis, request to audio | 0.6 to 1.7 s in the API |
+| Speech synthesis, request to audio | eSpeak NG 0.6 to 1.7 s; Windows Tolga 2.0 to 2.2 s (two requests) |
 | Combined scenario, test start to end | 37.5 s, including recording and both saves and checks |
 | API peak working set, CPU time for 9 tests | 279 MB, 33 s |
 | Whisper peak working set, one clip | 384 MB, 11.6 CPU s |
@@ -109,6 +110,8 @@ npm --prefix frontend test
 .\scripts\test-local-interaction.ps1 -ToolRoot ..\work\local-interaction-tools
 ```
 
+Add `-WindowsVoice 'Microsoft Tolga'` to speak answers with the Windows voice. Set `LOCAL_WINDOWS_VOICE` to run the opt-in synthesis test in `dotnet test`.
+
 For the unedited transcript run, add `-Waveform <16 kHz WAV ending in a few seconds of silence> -RawTranscript -Filter 'real PDF, Turkish STT'`.
 
 ## Known gaps
@@ -117,7 +120,7 @@ For the unedited transcript run, add `-Waveform <16 kHz WAV ending in a few seco
 - No screen OCR, image matching or vision model; no Silero VAD; no streaming or barge-in.
 - Exact active catalog names only; no product or customer codes and no delivery date.
 - Taught workflows live in one browser; UI clicks are not audited individually.
-- Spoken answers use a hard to understand voice.
+- The default eSpeak voice is hard to understand; the optional Windows voice has unverified commercial licensing.
 
 ## Reusable modules
 

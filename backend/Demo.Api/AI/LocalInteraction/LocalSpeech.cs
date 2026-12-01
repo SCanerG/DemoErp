@@ -21,7 +21,12 @@ public sealed class LocalSpeech(LocalInteractionOptions options) : ISpeechToText
     bool ISpeechToTextProvider.Ready => LocalProcess.Exists(options.WhisperExecutable) && LocalProcess.Exists(options.WhisperModel);
     private bool PiperReady => LocalProcess.Exists(options.PiperExecutable) &&
         LocalProcess.Exists(options.PiperModel) && LocalProcess.Exists(options.PiperModel + ".json");
-    bool ITextToSpeechProvider.Ready => PiperReady || LocalProcess.Exists(options.EspeakExecutable);
+    // Opt in: an installed offline Windows voice, run through Windows PowerShell. Unavailable in Linux containers.
+    private static string WindowsShell => Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+    private static string WindowsScript => Path.Combine(AppContext.BaseDirectory, "windows-speech.ps1");
+    private bool WindowsReady => OperatingSystem.IsWindows() && !string.IsNullOrWhiteSpace(options.WindowsVoice) &&
+        LocalProcess.Exists(WindowsShell) && LocalProcess.Exists(WindowsScript);
+    bool ITextToSpeechProvider.Ready => PiperReady || WindowsReady || LocalProcess.Exists(options.EspeakExecutable);
 
     public async Task<string> Transcribe(byte[] wave, CancellationToken ct)
     {
@@ -52,6 +57,9 @@ public sealed class LocalSpeech(LocalInteractionOptions options) : ISpeechToText
             var input = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
             if (PiperReady)
                 await LocalProcess.Run(options.PiperExecutable, ["--model", options.PiperModel ?? "", "--output_file", file], input, ct);
+            else if (WindowsReady)
+                await LocalProcess.Run(WindowsShell, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned",
+                    "-File", WindowsScript, "-Voice", options.WindowsVoice!, "-OutFile", file], input, ct);
             else
                 await LocalProcess.Run(options.EspeakExecutable, ["--path=" + Path.GetDirectoryName(options.EspeakExecutable),
                     "-b", "1", "-v", "tr", "-w", file, "--stdin"], input, ct);
