@@ -1,5 +1,5 @@
 
-param([Parameter(Mandatory)][string]$ToolRoot, [string]$Model = 'qwen3:1.7b', [string]$Filter)
+param([Parameter(Mandatory)][string]$ToolRoot, [string]$Model = 'qwen3:1.7b', [string]$Filter, [string]$Waveform, [switch]$RawTranscript)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $tools = (Resolve-Path -LiteralPath $ToolRoot).Path
@@ -19,7 +19,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Isolated PostgreSQL setup failed.' }
 
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
 $env:ASPNETCORE_URLS = 'http://127.0.0.1:5082'
-$env:ConnectionStrings__Default = "Host=127.0.0.1;Port=55434;Database=$database;Username=catalog;Password=development-only-db-password"
+$env:ConnectionStrings__Default = "Host=127.0.0.1;Port=55601;Database=$database;Username=catalog;Password=development-only-db-password"
 $env:Jwt__Secret = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
 $env:Jwt__Issuer = 'catalog-api'
 $env:Jwt__Audience = 'catalog-web'
@@ -42,7 +42,7 @@ $env:LocalInteraction__VoiceEnabled = 'true'
 $env:LocalInteraction__WhisperExecutable = (Get-ChildItem (Join-Path $tools 'whisper') -Recurse -Filter 'whisper-cli.exe' | Select-Object -First 1).FullName
 $env:LocalInteraction__WhisperModel = Join-Path $tools 'ggml-base.bin'
 $env:LocalInteraction__EspeakExecutable = (Get-ChildItem (Join-Path $tools 'espeak') -Recurse -Filter 'espeak-ng.exe' | Select-Object -First 1).FullName
-$env:LocalInteraction__PdfToPpmExecutable = (Get-Command pdftoppm.exe).Source
+$env:LocalInteraction__PdfToPpmExecutable = (Get-Command pdftoppm.exe -ErrorAction SilentlyContinue).Source
 $env:LocalInteraction__TesseractExecutable = (Get-ChildItem (Join-Path $tools 'tesseract') -Recurse -Filter 'tesseract.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
 if ($env:LocalInteraction__TesseractExecutable) {
   $env:TESSDATA_PREFIX = Join-Path (Split-Path $env:LocalInteraction__TesseractExecutable) 'tessdata'
@@ -54,7 +54,8 @@ $env:FRONTEND_URL = 'http://127.0.0.1:3028'
 $env:ERP_TEST_ENVIRONMENT = 'isolated'
 $env:ERP_LOCAL_INTERACTION_LIVE = '1'
 $env:ERP_LOCAL_INTERACTION_ADMIN_PASSWORD = $env:Bootstrap__Password
-$env:ERP_LOCAL_INTERACTION_WAV = Join-Path $tools 'synthetic-turkish.wav'
+$env:ERP_LOCAL_INTERACTION_WAV = if ($Waveform) { (Resolve-Path -LiteralPath $Waveform).Path } else { Join-Path $tools 'synthetic-turkish.wav' }
+$env:ERP_LOCAL_INTERACTION_RAW_TRANSCRIPT = if ($RawTranscript) { '1' } else { '0' }
 $env:OLLAMA_HOST = '127.0.0.1:11434'
 try { $null = Invoke-RestMethod "$($env:OLLAMA_ENDPOINT)/api/tags" -TimeoutSec 3 } catch {
     Start-Process -FilePath (Get-Command ollama.exe).Source -ArgumentList 'serve' -WindowStyle Hidden -RedirectStandardOutput (Join-Path $tools 'ollama.out.log') -RedirectStandardError (Join-Path $tools 'ollama.err.log')
@@ -63,7 +64,7 @@ try { $null = Invoke-RestMethod "$($env:OLLAMA_ENDPOINT)/api/tags" -TimeoutSec 3
 function Wait-Local($url, $child) {
     for ($i=0; $i -lt 45; $i++) {
         if ($child.HasExited) { throw "Local test process for $url exited with code $($child.ExitCode)." }
-        try { Invoke-WebRequest $url -TimeoutSec 2 | Out-Null; return }
+        try { Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 2 | Out-Null; return }
         catch { Start-Sleep -Milliseconds 650 }
     }
     throw "Local test process for $url did not become ready."

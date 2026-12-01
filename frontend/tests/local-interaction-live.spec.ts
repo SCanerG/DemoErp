@@ -19,6 +19,10 @@ test.beforeAll(async ({ request }) => {
   const login = await request.post(api + '/auth/login', { data: { email, password } });
   expect(login.status(), await login.text()).toBe(200);
   const headers = { Authorization: 'Bearer ' + (await login.json()).accessToken };
+  // Playwright reruns this hook in a new worker after a failure; seeding twice would make every match ambiguous.
+  const existing = await request.get(api + '/customers', { headers });
+  expect(existing.status(), await existing.text()).toBe(200);
+  if ((await existing.json()).length) return;
   const category = await request.post(api + '/categories', { headers, data: { name: 'Synthetic packaging', description: 'Local browser acceptance', isActive: true } });
   expect(category.status(), await category.text()).toBe(201);
   const categoryId = (await category.json()).id;
@@ -65,18 +69,24 @@ test('real PDF, Turkish STT, review, UI save and spoken response', async ({ page
   page.on('request', request => {
     if (request.method() === 'POST' && /\/api\/orders$/.test(request.url())) postCount++;
     if (request.method() === 'POST' && request.url().includes('/api/ai/local/synthesize'))
-      synthesisRequests.push(request.response().then(response => response?.status() ?? 0));
+      synthesisRequests.push(request.response().then(response => response?.status() ?? 0, () => 0));
   });
   await root.getByLabel('Communication mode').selectOption('dialogue');
   await root.getByRole('button', { name: 'Start microphone' }).click();
   await expect(root.getByText('Microphone recording')).toBeVisible();
-  await page.waitForTimeout(6500); // The synthetic WAV plays through the Chromium microphone device in real time.
-  await root.getByRole('button', { name: 'Finish recording' }).click();
+  const raw = process.env.ERP_LOCAL_INTERACTION_RAW_TRANSCRIPT === '1';
+  // The synthetic WAV plays through the Chromium microphone device in real time. With a voice that ends in
+  // silence, the browser's voice activity detector closes the turn; otherwise the test finishes it.
+  if (raw) await root.getByLabel('Stop automatically after silence').check();
+  else {
+    await page.waitForTimeout(6500);
+    await root.getByRole('button', { name: 'Finish recording' }).click();
+  }
   await expect(root.getByLabel('Your business question')).toHaveValue(/\S{3}/u, { timeout: 30000 });
   const transcript = await root.getByLabel('Your business question').inputValue();
   console.log('Turkish fixture transcript:', transcript);
-  // Review and correct the actual machine transcription before submission.
-  await root.getByLabel('Your business question').fill("Bu PDF'teki siparişi incele ve ERP'ye gir. Kaydetmeden önce bana bilgi ver.");
+  // A poor transcription is reviewed and corrected before submission, unless the run asks for the raw text.
+  if (!raw) await root.getByLabel('Your business question').fill("Bu PDF'teki siparişi incele ve ERP'ye gir. Kaydetmeden önce bana bilgi ver.");
   const preview = await prepare(page, 'single', false);
   expect(preview.status(), await preview.text()).toBe(200);
   await expect(page).toHaveURL(/\/orders\/new$/, { timeout: 130000 });
@@ -90,7 +100,7 @@ test('real PDF, Turkish STT, review, UI save and spoken response', async ({ page
   await root.getByRole('button', { name: 'Approve and save in ERP' }).click();
   await expect(page.locator('[data-local-order-number]')).toHaveText(/^ORD-\d{8}-\d{6,}$/, { timeout: 20000 });
   await expect(root.locator('audio')).toBeVisible({ timeout: 35000 });
-  expect(await Promise.all(synthesisRequests)).toEqual([200, 200]);
+  expect(await Promise.all(synthesisRequests.slice(0, 2))).toEqual([200, 200]);
   expect(postCount).toBe(1);
   const firstNumber = await page.locator('[data-local-order-number]').textContent();
   await root.getByRole('button', { name: 'Start another document' }).click();
@@ -162,13 +172,24 @@ test('teaching records parameter slots and real preview replays without saving',
   await expect(root.getByRole('button', { name: 'Approve and save in ERP' })).toHaveCount(0);
   await root.getByRole('button', { name: 'Save tested workflow' }).click();
   await expect(page).toHaveURL(/agent-center$/);
-  await expect(root.getByText('Single line', { exact: false })).toBeVisible();
-  const saved = await page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith('demoerp.teaching.v1.'))?.[1]);
-  expect(saved).toBe('{"version":1,"name":"Single line","steps":["customer","product","quantity"]}');
+  await expect(root.getByLabel('Use taught workflow')).toHaveValue('Single line');
+  const saved = await page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith('demoerp.teaching.v2.'))?.[1]);
+  const [lesson] = JSON.parse(saved!);
+  expect(lesson).toMatchObject({ schema: 2, name: 'Single line', version: 1, window: '/orders/new', precondition: 'empty_order_form' });
+  expect(lesson.steps.map((item: { parameter?: string }) => item.parameter)).toEqual(['customer_code', 'product_code', 'quantity']);
+  expect(saved).not.toContain('Kuzeyiz');
+  // The saved, versioned workflow is replayed for another prepare without saving an order.
+  await root.getByLabel('Purchase order PDF').setInputFiles(fixture('single'));
+  await root.getByLabel('Your business question').fill('Bu PDF belgesindeki siparişi hazırla.');
+  await root.getByLabel('Use taught workflow').selectOption('Single line');
+  await root.getByRole('button', { name: 'Prepare in order form' }).click();
+  await expect(root.getByLabel('I reviewed the ERP order')).toBeVisible({ timeout: 130000 });
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/agent-center$/);
 });
 
 test('scanned PDF is prepared with actual Turkish OCR', async ({ page }) => {
-  test.skip(process.env.ERP_LOCAL_INTERACTION_OCR !== '1', 'Local Tesseract and Poppler not configured.');
+  test.skip(process.env.ERP_LOCAL_INTERACTION_OCR !== '1', 'Local Tesseract not configured.');
   test.setTimeout(145000);
   await login(page);
   const preview = await prepare(page, 'scan');
@@ -176,4 +197,68 @@ test('scanned PDF is prepared with actual Turkish OCR', async ({ page }) => {
   await expect(page).toHaveURL(/\/orders\/new$/, { timeout: 130000 });
   await expect(panel(page).getByText(/OCR time [1-9]/)).toBeVisible();
   await panel(page).getByRole('button', { name: 'Stop Desktop Agent' }).click();
+});
+
+test('microphone denial keeps typed use available', async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
+  });
+  await login(page);
+  const root = panel(page);
+  await root.getByLabel('Communication mode').selectOption('input');
+  await root.getByRole('button', { name: 'Start microphone' }).click();
+  await expect(root.getByRole('alert')).toBeVisible();
+  await root.getByRole('button', { name: 'Switch to typing' }).click();
+  await root.getByLabel('Your business question').fill('Bu PDF belgesindeki siparişi hazırla.');
+  await expect(root.getByLabel('Communication mode')).toHaveValue('text');
+});
+
+test('a spoken style yes neither starts nor saves an order', async ({ page }) => {
+  await login(page);
+  let postCount = 0;
+  page.on('request', request => { if (request.method() === 'POST' && /\/api\/orders$/.test(request.url())) postCount++; });
+  const root = panel(page);
+  await root.getByLabel('Purchase order PDF').setInputFiles(fixture('single'));
+  await root.getByLabel('Your business question').fill('Evet, onaylıyorum, kaydet.');
+  const response = page.waitForResponse(value => value.url().endsWith('/api/ai/local/order-preview'));
+  await root.getByRole('button', { name: 'Prepare in order form' }).click();
+  expect((await response).status()).toBe(422);
+  await expect(page).toHaveURL(/agent-center$/);
+  expect(postCount).toBe(0);
+});
+
+test('a viewer has no desktop agent and the server refuses the preview', async ({ page, request }) => {
+  const viewer = { name: 'Synthetic Viewer', email: 'viewer-' + Date.now() + '@example.com', password: crypto.randomUUID() };
+  const registered = await request.post(api + '/auth/register', { data: viewer });
+  expect(registered.status(), await registered.text()).toBeLessThan(300);
+  const session = await request.post(api + '/auth/login', { data: { email: viewer.email, password: viewer.password } });
+  const refused = await request.post(api + '/ai/local/order-preview', {
+    headers: { Authorization: 'Bearer ' + (await session.json()).accessToken },
+    multipart: { message: 'PDF siparişini hazırla', file: { name: 'order.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') } },
+  });
+  expect(refused.status()).toBe(403);
+  await page.goto('/auth/login');
+  await page.getByLabel('Email address').fill(viewer.email);
+  await page.getByLabel('Password', { exact: true }).fill(viewer.password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveURL(/dashboard$/);
+  await page.goto('/agent-center');
+  await expect(page.getByRole('heading', { name: 'Agent Control Center', exact: true })).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test('stopping during extraction leaves the form closed and writes nothing', async ({ page }) => {
+  await login(page);
+  let postCount = 0;
+  page.on('request', request => { if (request.method() === 'POST' && /\/api\/orders$/.test(request.url())) postCount++; });
+  const root = panel(page);
+  await root.getByLabel('Purchase order PDF').setInputFiles(fixture('multiple'));
+  await root.getByLabel('Your business question').fill('Bu PDF belgesindeki siparişi hazırla.');
+  await root.getByRole('button', { name: 'Prepare in order form' }).click();
+  await expect(root.getByText('Reading order PDF locally')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(root.getByLabel('Purchase order PDF')).toBeVisible();
+  await page.waitForTimeout(3000);
+  await expect(page).toHaveURL(/agent-center$/);
+  expect(postCount).toBe(0);
 });
