@@ -1,0 +1,39 @@
+# Opens DemoErp to ONE local network address over HTTPS so a phone can use it, including the microphone.
+# Only the proxy is published, and only on LAN_IP; Ollama, the API and the database stay on loopback.
+# Requires the full stack:
+#
+#   $env:LAN_IP = '192.168.1.6'   # the address of the network your phone is on, not a company network
+#   docker compose -f docker-compose.yml -f docker-compose.local-ai.yml -f docker-compose.lan.yml up -d --build
+#
+# Phone: open https://<LAN_IP>:8443/ca.crt, install the certificate, then open https://<LAN_IP>:8443
+services:
+  frontend-lan:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: /api
+
+  lan-proxy:
+    image: caddy:2
+    environment:
+      LAN_IP: ${LAN_IP:?Set LAN_IP to the address of the network your phone uses}
+    volumes:
+      - ./docker/lan/Caddyfile:/etc/caddy/Caddyfile:ro
+      - lan_proxy_data:/data
+    ports:
+      - "${LAN_IP}:8443:8443"
+    depends_on:
+      frontend-lan:
+        condition: service_started
+      ollama:
+        condition: service_healthy
+    restart: unless-stopped
+
+  backend:
+    environment:
+      # Cloud voice follows the GEMINI_API_KEY environment variable. On a shared network anyone who can register
+      # could use that key's quota and send audio to Google. To turn it off for a run: $env:LAN_GEMINI_API_KEY = ''
+      GEMINI_API_KEY: ${LAN_GEMINI_API_KEY-${GEMINI_API_KEY:-}}
+
+volumes:
+  lan_proxy_data:
