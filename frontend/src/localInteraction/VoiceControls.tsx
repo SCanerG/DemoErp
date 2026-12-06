@@ -11,7 +11,7 @@ type VoicePhase = 'idle' | 'permission' | 'recording' | 'transcribing' | 'synthe
 export function useLocalInteraction() {
   return useQuery({
     queryKey: ['local-interaction-status'],
-    queryFn: ({ signal }) => api<LocalStatus>('/ai/local/status', { signal }),
+    queryFn: ({ signal }) => api<LocalStatus>('/ai/local/status', { signal }, 'json', false),
     retry: false,
     staleTime: 15000,
   }).data;
