@@ -82,6 +82,7 @@ builder.Services.AddScoped<Demo.Api.AI.Agents.IntelligentOrderDraftAgent>();
 builder.Services.AddScoped<Demo.Api.AI.Agents.AgentOrchestrator>();
 builder.Services.AddScoped<Demo.Api.AI.Agents.WorkflowProposals>();
 builder.Services.Configure<Demo.Api.AI.LocalInteraction.LocalInteractionOptions>(builder.Configuration.GetSection("LocalInteraction"));
+builder.Services.AddHttpClient<Demo.Api.AI.LocalInteraction.GeminiSpeech>();
 builder.Services.AddSingleton(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Demo.Api.AI.LocalInteraction.LocalInteractionOptions>>().Value);
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<Demo.Api.AI.LocalInteraction.LocalSpeech>();

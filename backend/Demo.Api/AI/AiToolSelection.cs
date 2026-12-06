@@ -43,4 +43,11 @@ public static partial class AiReportIntent
         var normalized=string.Join(' ',text.Trim().TrimEnd('?','!','.').ToLowerInvariant().Replace('ı','i').Replace('İ','i').Replace('ş','s').Replace('ç','c').Replace('ğ','g').Replace('ö','o').Replace('ü','u').Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries));
         return PendingQuestions.Contains(normalized)?new("server_"+Guid.NewGuid().ToString("N"),"get_pending_orders","{\"limit\":5}"):null;
     }
+
+    public static AiToolCall? InventoryOverview(string text)
+    {
+        var phrase = text.Trim().TrimEnd('.', '?', '!').ToLower(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
+        return phrase is "güncel stoğu analiz et" or "güncel stoku analiz et" or "stok durumunu özetle" or "stok durumunu göster"
+            ? new("server_" + Guid.NewGuid().ToString("N"), "get_inventory_overview", "{}") : null;
+    }
 }

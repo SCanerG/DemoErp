@@ -48,11 +48,17 @@ public sealed class AiAssistantService(AiAssistantOptions options, IAiModelClien
             var hasData = false;
             var ids = new HashSet<string>(StringComparer.Ordinal);
             var pendingReport=options.Provider=="Ollama"&&request.Agent=="reporting"?AiReportIntent.Pending(request.Message):null;
+            var overview = options.Provider == "Ollama" ? AiReportIntent.InventoryOverview(request.Message) : null;
             for (var round = 0; round <= 2; round++)
             {
                 var finalPhase=messages.Last().Role=="tool" && options.Provider=="Ollama";
                 var pendingFacts=pendingReport is not null?verifiedFacts.Select(f=>f.Data).OfType<AiPendingOrders>().SingleOrDefault():null;
-                var turn = round==0&&pendingReport is not null ? new AiModelTurn(null,null,[pendingReport])
+                var inventory = overview is null ? null : verifiedFacts.Select(f => f.Data).OfType<AiInventoryOverview>().SingleOrDefault();
+                var turn = round == 0 && overview is not null ? new AiModelTurn(null, null, [overview])
+                    : inventory is not null ? new AiModelTurn(request.Language == "tr"
+                        ? $"Stok raporunda {inventory.TotalProducts} ürün var. {inventory.LowStockProducts} ürün düşük stokta, {inventory.OutOfStockProducts} ürünün stoğu tükenmiş."
+                        : $"The inventory report contains {inventory.TotalProducts} products. {inventory.LowStockProducts} have low stock and {inventory.OutOfStockProducts} are out of stock.", request.Language, [], 0, "deterministic")
+                    : round==0&&pendingReport is not null ? new AiModelTurn(null,null,[pendingReport])
                     : pendingFacts is not null ? new AiModelTurn(AiReportIntent.PendingCount(pendingFacts,request.Language),request.Language,[],0,"deterministic") : finalPhase
                     ? await AiAnswerComposer.Complete(async repair=> {
                         var input=messages.ToList();

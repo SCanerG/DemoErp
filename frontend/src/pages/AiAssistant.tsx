@@ -24,7 +24,7 @@ export default function AiAssistant() {
   const saved = useQuery({ queryKey: ['ai-conversations', session?.user.id], enabled: remember,
     queryFn: ({ signal }) => api<{ id: string; createdAt: string; expiresAt: string; turns: number }[]>('/ai/conversations', { signal }), retry: false });
   const [message, setMessage] = useState('');
-  const voice = useVoice(setMessage);
+  const voice = useVoice(setMessage, (question, signal) => submit(question, signal));
   const [turns, setTurns] = useState<Turn[]>([]);
   const controller = useRef<AbortController | null>(null);
   const active = useRef(false);
@@ -35,22 +35,26 @@ export default function AiAssistant() {
     mutationFn: ({ question, signal, selectedLanguage }: { question: string; signal: AbortSignal; selectedLanguage: string }) =>
       api<Answer>('/ai/chat', { method: 'POST', body: JSON.stringify({ message: question, language: selectedLanguage, ...(agent === 'inventory' ? { agent } : {}), ...(remember ? { remember: true, ...(conversationId ? { conversationId } : {}) } : {}) }), signal }),
   });
-  async function submit() {
-    const question = message.trim();
+  async function submit(input = message, liveSignal?: AbortSignal): Promise<string | undefined> {
+    const question = input.trim();
     if (!question || question.length > 2000 || active.current || historyBusy || !status.data?.available) return;
     active.current = true;
     const request = new AbortController(); controller.current = request;
+    const cancel = () => request.abort();
+    liveSignal?.addEventListener('abort', cancel, { once: true });
     setTurns(previous => [...previous.slice(-19), { question }]); setMessage('');
     try {
-      const response = await mutation.mutateAsync({ question, signal: request.signal, selectedLanguage: voice.mode === 'output' || voice.mode === 'dialogue' ? 'tr' : language });
+      const response = await mutation.mutateAsync({ question, signal: request.signal, selectedLanguage: liveSignal || voice.mode === 'output' || voice.mode === 'dialogue' ? 'tr' : language });
       if (mounted.current && !request.signal.aborted) {
-        void voice.speak(response.answer);
+        if (liveSignal && !response.sources.length) response.answer = 'Bu soruya erişebildiğim ERP raporlarından doğrulanmış bir yanıt bulamadım.';
+        if (!liveSignal) void voice.speak(response.answer);
         setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? { ...turn, response } : turn));
         if (response.conversationId) { setConversationId(response.conversationId); void saved.refetch(); }
+        return response.answer;
       }
     } catch (error) {
       if (mounted.current) setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? { ...turn, error: request.signal.aborted ? 'Request cancelled.' : errorText(error) } : turn));
-    } finally { active.current = false; controller.current = null; }
+    } finally { liveSignal?.removeEventListener('abort', cancel); active.current = false; controller.current = null; }
   }
   async function loadHistory(id: string) {
     if (!id || active.current || historyBusy) return;
@@ -77,7 +81,7 @@ export default function AiAssistant() {
     finally { if (mounted.current) setHistoryBusy(false); }
   }
   return <section className="ai-page">
-    <VoiceControls voice={voice} disabled={mutation.isPending || historyBusy} />
+    <VoiceControls voice={voice} disabled={mutation.isPending || historyBusy || !status.data?.available} />
     <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="eyebrow">{t('BUSINESS INSIGHTS')}</p><h1 className="text-3xl font-semibold tracking-tight">{t('AI Assistant')}</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-slate-500">{t('Ask about sales, orders and inventory using authorized ERP reports.')}</p></div><span className="ai-badge">{t('Read only')}</span></div>
     <p className="ai-disclosure">{t('Your question and selected report data may be sent to the configured AI provider. Do not include secrets or personal information. Verify the source reports.')}</p>
     {status.data?.isMock && <p className="error-box" role="status">{t('Development mock — no live language model is connected.')}</p>}

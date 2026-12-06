@@ -38,7 +38,8 @@ public sealed class LocalSpeech(LocalInteractionOptions options) : ISpeechToText
             var result = scratch.File("transcript");
             await File.WriteAllBytesAsync(source, wave, ct);
             await LocalProcess.Run(options.WhisperExecutable, ["-m", options.WhisperModel ?? "", "-f", source,
-                "-l", "tr", "-ng", "-nt", "-otxt", "-of", result], null, ct);
+                "-l", "tr", "-ng", "-nt", "-t", Math.Clamp(Environment.ProcessorCount, 1, 8).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "-otxt", "-of", result], null, ct);
             var output = new FileInfo(result + ".txt");
             if (!output.Exists || output.Length > 12_000) throw new BusinessException("localToolFailed", 502);
             var text = (await File.ReadAllTextAsync(output.FullName, ct)).Trim();
@@ -61,7 +62,7 @@ public sealed class LocalSpeech(LocalInteractionOptions options) : ISpeechToText
                 await LocalProcess.Run(WindowsShell, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned",
                     "-File", WindowsScript, "-Voice", options.WindowsVoice!, "-OutFile", file], input, ct);
             else
-                await LocalProcess.Run(options.EspeakExecutable, ["--path=" + Path.GetDirectoryName(options.EspeakExecutable),
+                await LocalProcess.Run(options.EspeakExecutable, [.. (OperatingSystem.IsWindows() ? new[] { "--path=" + Path.GetDirectoryName(options.EspeakExecutable) } : Array.Empty<string>()),
                     "-b", "1", "-v", "tr", "-w", file, "--stdin"], input, ct);
             var output = new FileInfo(file);
             if (!output.Exists || output.Length is < 44 or > 8_000_000) throw new BusinessException("localToolFailed", 502);

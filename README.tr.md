@@ -123,7 +123,19 @@ cd DemoErp
 docker compose up --build
 ```
 
-[Uygulamayı](http://localhost:3000) veya [Development Swagger’ı](http://localhost:5080/swagger) açın. PostgreSQL yalnızca Compose ağı içindedir; AI başlangıçta kapalıdır. Kayıt olan kullanıcı Görüntüleyici rolü alır. İlk Yönetici oluşturma işlemi açıkça yapılandırılır ve varsayılan olarak kapalıdır.
+[Uygulamayı](http://localhost:3000) veya [Development Swagger’ı](http://localhost:5080/swagger) açın. Temel kurulumda PostgreSQL yalnızca Compose ağı içindedir ve AI kapalıdır. Kayıt olan kullanıcı Görüntüleyici rolü alır. İlk Yönetici oluşturma işlemi açıkça yapılandırılır ve varsayılan olarak kapalıdır.
+
+### Yerel AI ve ses ile tam kurulum
+
+Ollama, Whisper, Türkçe seslendirme, OCR ve bilgi araması ayrı bir Compose dosyasıyla Docker içinde çalışır:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.local-ai.yml up -d --build
+```
+
+İlk kurulum birkaç GB indirir (Ollama imajı ve modelleri, Whisper modeli) ve bunları kalıcı Docker birimlerinde saklar; `voice-model` hazırlık işlemi başarıyla bitince durur. Kendi bilgisayarınızda düz `docker compose` komutlarının da bu kurulumu kullanması için sürüm kontrolüne girmeyen `.env` dosyasına `COMPOSE_FILE=docker-compose.yml;docker-compose.local-ai.yml` satırını ekleyin (Linux ve macOS’ta ayraç `:`). Tam kurulumdan temel kuruluma dönmek veritabanındaki vektör sütunu nedeniyle desteklenmez; aynı birimle tam kurulumu kullanmaya devam edin.
+
+Whisper modeli varsayılan olarak `small`’dur (`WHISPER_MODEL`). İsteğe bağlı bulut sesi için `GEMINI_API_KEY` tanımlayın; bu seçenek kullanıldığında ses ve rapor yanıtı Google’a gönderilir. Tarayıcıda mikrofon izni verin.
 
 Klonlama, ayarlar, veritabanı, yerel API ve frontend adımları için [Başlangıç rehberini](docs/GETTING_STARTED.md) kullanın. Rehber .NET 10/Node 22 gereksinimlerini, güvenli ortam ayarlarını, başlangıçta uygulanan migration’ları ve PowerShell komutlarını içerir. Ollama, pgvector ve tasarımcı için [ayrı veritabanıyla gelişmiş kurulum](docs/VISUAL_WORKFLOWS.md#windows-local-setup) bulunur. Yayımlanan sürümler yerel kaynaklardan geride olabilir; [depo incelemesi](docs/REPOSITORY_REVIEW.md) bu ayrımı kaydeder.
 
