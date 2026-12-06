@@ -4,4 +4,4 @@ services:
   postgres:
     image: pgvector/pgvector:pg17
     ports:
-      - "127.0.0.1:55444:5432"
+      - "127.0.0.1:55445:5432"

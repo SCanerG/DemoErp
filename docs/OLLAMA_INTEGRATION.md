@@ -32,7 +32,7 @@ Invoke-RestMethod http://127.0.0.1:11434/api/tags | Select-Object -ExpandPropert
 docker compose --env-file .env.example -p demoerp-local-ollama -f docker-compose.yml -f docker-compose.ollama-local.yml up -d --wait postgres
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
 $env:ASPNETCORE_URLS = 'http://127.0.0.1:5101'
-$env:ConnectionStrings__Default = 'Host=127.0.0.1;Port=55433;Database=catalog;Username=catalog;Password=development-only-db-password'
+$env:ConnectionStrings__Default = 'Host=127.0.0.1;Port=55600;Database=catalog;Username=catalog;Password=development-only-db-password'
 # If you deliberately override POSTGRES_DB/USER/PASSWORD in this session, use those values above.
 $env:Jwt__Secret = 'local-development-only-signing-key-change-before-sharing'
 $env:Jwt__Issuer = 'catalog-api'

@@ -105,7 +105,7 @@ Terminal 1: stop the older backend with Ctrl+C before running:
 
 ```powershell
 Set-Location (Join-Path $env:USERPROFILE 'source\DemoErp')
-$env:ConnectionStrings__Default = 'Host=127.0.0.1;Port=55433;Database=catalog;Username=catalog;Password=development-only-db-password'
+$env:ConnectionStrings__Default = 'Host=127.0.0.1;Port=55600;Database=catalog;Username=catalog;Password=development-only-db-password'
 $env:Jwt__Secret = 'local-development-only-signing-key-change-before-sharing'
 $env:OLLAMA_CONTEXT_WINDOW = '8192'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-ollama-backend.ps1
