@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Demo.Api.AI;
 using Demo.Api.Errors;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Demo.Api.Tests;
 
@@ -11,6 +13,10 @@ public sealed partial class AiTests
     [Fact]
     public async Task Stock_risk_uses_the_shared_server_policy_and_fallback_keeps_verified_replenishment()
     {
+        // The class shares one database; drop earlier tests' sales from the demand window so only this product has risk.
+        using(var scope=fixture.App.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<Demo.Api.Data.AppDbContext>().Orders
+                .ExecuteUpdateAsync(set=>set.SetProperty(order=>order.CompletedAt,(DateTimeOffset?)null),Ct);
         await Seed();
         var fake=new FakeModel();
         fake.Turns.Enqueue(new(null,null,[Call("get_stock_risk","{"+Dates+",\"limit\":10}")]));
