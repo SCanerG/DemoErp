@@ -19,7 +19,7 @@ const toolNames: Record<string, string> = {
 
 /** Real-time, interruptible voice conversation with Gemini Live. Report figures come from the ERP through the API. */
 export function LiveConversation() {
-  const status = useQuery({ queryKey: ['live-voice-status'], queryFn: ({ signal }) => api<Status>('/ai/live/status', { signal }), retry: false, staleTime: 30000 });
+  const status = useQuery({ queryKey: ['live-voice-status'], queryFn: ({ signal }) => api<Status>('/ai/live/status', { signal }, 'json', false), retry: false, staleTime: 30000 });
   const [phase, setPhase] = useState<Phase>('idle');
   const [lines, setLines] = useState<Line[]>([]);
   const [error, setError] = useState('');
