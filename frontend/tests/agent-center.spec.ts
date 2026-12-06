@@ -11,6 +11,8 @@ async function fixture(page: Page, role: 'Viewer' | 'Admin' | 'Manager' = 'Viewe
   await page.route('**/api/ai/agents/status', r => r.fulfill({ json: { enabled: true, configured: true, provider: 'Ollama', model: 'qwen3:8b', isMock: false, health: 'ready' } }));
   await page.route('**/api/ai/agents/runs', r => r.request().method() === 'POST' ? r.fulfill({ status: 201, json: { id } }) : r.fulfill({ json: [] }));
   await page.route(`**/api/ai/agents/runs/${id}/proposals`, r => r.fulfill({ json: [] }));
+  // Cancelling calls the server; an unmocked 401 would end this fixture session.
+  await page.route(`**/api/ai/agents/runs/${id}/cancel`, r => r.fulfill({ status: 204 }));
   await page.route(`**/api/ai/agents/runs/${id}`, r => r.fulfill({ json: { mode: 'inventory', execution: { id, provider: 'Ollama', model: 'qwen3:8b', outcome: 'success', totalTokens: 45, providerCalls: 1, durationMs: 120, tools: [{ name: 'analyze_replenishment', outcome: 'success', durationMs: 10 }] }, steps: [{ sequence: 0, agent: 'inventory', outcome: 'success', durationMs: 10, createdAt: new Date().toISOString() }] } }));
   await page.goto('/agent-center');
 }
@@ -111,7 +113,7 @@ test('Purchase workflow proposals show supplier evidence and restore approved pu
   await page.route('**/api/ai/agents/runs', r => r.fulfill({ json: [{ id, mode: 'procurement', outcome: 'success', createdAt: new Date().toISOString() }] }));
   await page.route(`**/api/ai/agents/runs/${id}/proposals`, r => r.fulfill({ json: [proposal] }));
   await page.reload();
-  await page.getByRole('button', { name: /Purchase workflow/ }).click();
+  await page.getByRole('button', { name: /^Purchase workflow \d/ }).click();
   await expect(page.getByRole('heading', { name: 'Purchase order proposal' })).toBeVisible();
   await expect(page.getByText('Supplier: Synthetic supplier', { exact: true })).toBeVisible();
   await expect(page.getByText('Purchase draft saved', { exact: true })).toBeVisible();
@@ -124,7 +126,7 @@ test('Expired proposals cannot be approved even by an administrator', async ({ p
   await page.route(`**/api/ai/agents/runs/${id}/proposals`, r => r.fulfill({ json: [{ ...completeProposal, expiresAt: new Date(Date.now()-1000).toISOString() }] }));
   await page.reload();
   await page.route('**/api/ai/agents/runs', r => r.fulfill({ json: [{ id, mode: 'order', outcome: 'success', createdAt: new Date().toISOString() }] }));
-  await page.reload(); await page.getByRole('button', { name: /Order Draft Agent/ }).click();
+  await page.reload(); await page.getByRole('button', { name: /^Order Draft Agent \d/ }).click();
   await expect(page.getByText('Proposal expired', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save order', exact: true })).toHaveCount(0);
 });

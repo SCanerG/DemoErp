@@ -18,7 +18,8 @@ export class ApiError extends Error {
 const baseUrl = import.meta.env.VITE_API_BASE_URL;
 if (!baseUrl) throw new Error('VITE_API_BASE_URL is required. See .env.example.');
 
-export async function api<T>(path: string, options: RequestInit = {}, format: 'json' | 'blob' = 'json'): Promise<T> {
+// endSessionOn401 is false for optional, background lookups: only a request the user depends on may end the session.
+export async function api<T>(path: string, options: RequestInit = {}, format: 'json' | 'blob' = 'json', endSessionOn401 = true): Promise<T> {
   const session = sessionStore.get();
   const headers = new Headers(options.headers);
   if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
@@ -33,7 +34,7 @@ export async function api<T>(path: string, options: RequestInit = {}, format: 'j
   if (!response.ok) {
     const parsed = problemSchema.safeParse(await response.json().catch(() => null));
     const problem: ApiProblem = parsed.success ? parsed.data : { title: 'Unable to complete the request.' };
-    if (response.status === 401 && protectedRequest
+    if (response.status === 401 && protectedRequest && endSessionOn401
       && session?.accessToken === sessionStore.get()?.accessToken) sessionStore.set(null);
     throw new ApiError(response.status, problem);
   }
