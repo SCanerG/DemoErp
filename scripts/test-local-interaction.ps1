@@ -1,5 +1,5 @@
 
-param([Parameter(Mandatory)][string]$ToolRoot, [string]$Model = 'qwen3:1.7b', [string]$Filter, [string]$Waveform, [switch]$RawTranscript, [string]$WindowsVoice)
+param([Parameter(Mandatory)][string]$ToolRoot, [string]$Model = 'qwen3:1.7b', [string]$Filter, [string]$Waveform, [switch]$RawTranscript, [string]$WindowsVoice, [switch]$GeminiLive)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $tools = (Resolve-Path -LiteralPath $ToolRoot).Path
@@ -43,6 +43,8 @@ $env:LocalInteraction__WhisperExecutable = (Get-ChildItem (Join-Path $tools 'whi
 $env:LocalInteraction__WhisperModel = Join-Path $tools 'ggml-base.bin'
 $env:LocalInteraction__EspeakExecutable = (Get-ChildItem (Join-Path $tools 'espeak') -Recurse -Filter 'espeak-ng.exe' | Select-Object -First 1).FullName
 $env:LocalInteraction__WindowsVoice = $WindowsVoice
+# -GeminiLive sends the synthetic spoken question and report answers to Google with GEMINI_API_KEY.
+$env:ERP_GEMINI_LIVE = if ($GeminiLive -and $env:GEMINI_API_KEY) { '1' } else { '0' }
 $env:LocalInteraction__PdfToPpmExecutable = (Get-Command pdftoppm.exe -ErrorAction SilentlyContinue).Source
 $env:LocalInteraction__TesseractExecutable = (Get-ChildItem (Join-Path $tools 'tesseract') -Recurse -Filter 'tesseract.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
 if ($env:LocalInteraction__TesseractExecutable) {

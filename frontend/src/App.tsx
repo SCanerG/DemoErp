@@ -38,6 +38,7 @@ const QualityDashboard = lazy(() => import('./pages/QualityDashboard'));
 const WorkflowDesigner = lazy(() => import('./pages/WorkflowDesigner'));
 const AgentCenter = lazy(() => import('./pages/AgentCenter'));
 const AiAssistant = lazy(() => import('./pages/AiAssistant'));
+const LiveChat = lazy(() => import('./pages/LiveChat'));
 const RecordList = lazy(() => import('./pages/Records').then(m => ({ default: m.RecordList })));
 const RecordEditor = lazy(() => import('./pages/Records').then(m => ({ default: m.RecordEditor })));
 const RecordDetail = lazy(() => import('./pages/Records').then(m => ({ default: m.RecordDetail })));
@@ -67,6 +68,7 @@ export function App() {
       <Route path="/workflows" element={<WorkflowDesigner />} />
       <Route path="/agent-center" element={<AgentCenter />} />
       <Route path="/ai-assistant" element={<RequirePermission permission="read"><AiAssistant /></RequirePermission>} />
+      <Route path="/live-chat" element={<RequirePermission permission="write"><LiveChat /></RequirePermission>} />
       <Route path="/reports" element={<Navigate to="/reports/sales" replace />} />
       <Route path="/reports/procurement" element={<PurchaseList report />} />
       <Route path="/suppliers" element={<SuppliersPage />} />

@@ -56,3 +56,26 @@ Checked on 1 December 2026. whisper.cpp and Whisper weights are MIT. eSpeak NG i
 ## Not implemented
 
 Streaming recognition, low-latency duplex conversation and interrupting the agent by speaking over it. The provider contracts leave room for them.
+
+## Real-time conversation with Gemini Live (optional cloud)
+
+AI Assistant shows **Live voice conversation** to Managers and Administrators when `GEMINI_API_KEY` is set on the backend. It works like a phone call: speak at any time, interrupt the answer, and see both sides as text.
+
+```mermaid
+flowchart LR
+    B[Browser microphone, 16 kHz PCM] <--> G[Gemini Live, model gemini-4-live]
+    A[DemoErp API] -- one-use token, model, instructions and tools locked --> B
+    G -- tool call --> B -- /api/ai/live/tool --> A -- read-only report, user's own rights --> B --> G
+```
+
+- The API key never reaches the browser. `POST /api/ai/live/session` returns a single-use token that must be used within one minute and expires after 30 minutes. Every setup field is locked.
+- Figures come only from the existing read-only report tools, executed by the API with the signed-in user's permissions. Voice cannot create or change records.
+- Gemini sends dates as days; the API turns them into whole Istanbul days before calling the reports.
+- Audio and report answers are sent to Google. Google's pricing page states that free-tier content is used to improve its products and paid-tier content is not. Paid prices for `gemini-4-live` (December 2026): about $0.005 per minute of audio in and $0.018 per minute of audio out. Use synthetic data unless your Google project is on the paid tier and the data may leave the company.
+- `GEMINI_LIVE_MODEL` overrides the model. Audio-only sessions last up to 15 minutes; start again to continue.
+
+Measured on 6 December 2026 with Chrome and a synthetic Turkish question: the model called `get_inventory_overview`, the report answered in about 0.1 s and the spoken answer matched the ERP data. The on-screen transcript of the question is not always exact; it does not affect what the model understood. Not yet tried on a phone or with a human speaker.
+
+```powershell
+.\scripts\test-local-interaction.ps1 -ToolRoot ..\work\local-interaction-tools -Waveform <question.wav> -GeminiLive -Filter 'Gemini Live'
+```

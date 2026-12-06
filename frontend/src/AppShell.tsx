@@ -15,7 +15,7 @@ const groups: { label: string; links: [string, string, Permission?][] }[] = [
   { label: 'Procurement', links: [['suppliers', 'Suppliers'], ['purchase-orders', 'Purchase orders']] },
   { label: 'Manufacturing', links: [['boms', 'Bill of Materials'], ['production-orders', 'Production Orders']] },
   { label: 'Analytics', links: [['reports', 'Reports']] },
-  { label: 'Assistance', links: [['workflows', 'Workflow Designer'], ['ai-quality', 'AI Quality Dashboard'], ['operations', 'AI Operations Center'], ['ai-assistant', 'AI Assistant'], ['agent-center', 'Agent Control Center'], ['knowledge', 'Knowledge Center']] },
+  { label: 'Assistance', links: [['workflows', 'Workflow Designer'], ['ai-quality', 'AI Quality Dashboard'], ['operations', 'AI Operations Center'], ['ai-assistant', 'AI Assistant'], ['live-chat', 'Live chat', 'write'], ['agent-center', 'Agent Control Center'], ['knowledge', 'Knowledge Center']] },
   { label: 'Administration', links: [['users', 'Users', 'users'], ['audit-logs', 'Audit Logs', 'audit']] },
 ];
 const icons: Record<string, string> = {
@@ -29,6 +29,7 @@ const icons: Record<string, string> = {
   reports: 'M4 3v18h17 M8 16v-5 M13 16V7 M18 16V4',
   boms: 'M12 3v6 M4 21v-6h16v6 M12 9v12 M8 3h8v6H8z',
   'production-orders': 'M3 21V10l6 4V10l6 4V3h5v18H3z M7 17v1 M12 17v1 M17 17v1',
+  'live-chat': 'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0 M12 18v3 M8 21h8',
   'ai-assistant': 'M12 3v3 M8 3h8 M4 8h16v12H4z M8 12h1 M15 12h1 M8 16h8',
 };
 function Icon({ name }: { name: string }) {

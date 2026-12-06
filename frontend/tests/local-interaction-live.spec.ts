@@ -262,3 +262,31 @@ test('stopping during extraction leaves the form closed and writes nothing', asy
   await expect(page).toHaveURL(/agent-center$/);
   expect(postCount).toBe(0);
 });
+
+test('Gemini Live answers a spoken Turkish question from real ERP stock data and speaks the answer', async ({ page, context }) => {
+  test.skip(process.env.ERP_GEMINI_LIVE !== '1' || !waveform, 'Opt in with ERP_GEMINI_LIVE=1, a Gemini key and a spoken question waveform.');
+  test.setTimeout(90000);
+  await context.grantPermissions(['microphone']);
+  const tools: string[] = [];
+  page.on('request', request => { if (request.url().endsWith('/api/ai/live/tool')) tools.push(request.postDataJSON().name); });
+  await login(page);
+  await page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: 'Live chat', exact: true }).click();
+  await expect(page).toHaveURL(/live-chat$/);
+  const live = page.getByRole('region', { name: 'Live voice conversation' });
+  await live.getByRole('button', { name: 'Start conversation' }).click();
+  await expect(live.getByRole('status')).toHaveAttribute('data-live-phase', /listening|speaking|tool/, { timeout: 20000 });
+  await expect(live.locator('[data-live-line="user"]').first()).toContainText(/\S{3}/, { timeout: 30000 });
+  await expect(live.locator('[data-live-line="tool"]').first()).toBeVisible({ timeout: 30000 });
+  await expect(live.locator('[data-live-phase="speaking"]')).toBeVisible({ timeout: 30000 });
+  const answer = live.locator('[data-live-line="assistant"]').first();
+  await expect(answer).toContainText(/\S{3}/, { timeout: 30000 });
+  await expect(live.locator('[data-live-phase="listening"]')).toBeVisible({ timeout: 30000 });
+  console.log('Gemini Live heard:', await live.locator('[data-live-line="user"]').first().textContent());
+  console.log('Gemini Live tools:', tools.join(', '));
+  console.log('Gemini Live said:', await answer.textContent());
+  expect(tools.length).toBeGreaterThan(0);
+  expect(tools.every(name => /^get_/.test(name))).toBe(true);
+  if (process.env.ERP_LIVE_SCREENSHOT) await page.screenshot({ path: process.env.ERP_LIVE_SCREENSHOT, fullPage: true });
+  await live.getByRole('button', { name: 'End conversation' }).click();
+  await expect(live.getByRole('button', { name: 'Start conversation' })).toBeVisible();
+});
