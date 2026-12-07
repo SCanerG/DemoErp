@@ -96,6 +96,7 @@ public sealed partial class GeminiLive(HttpClient client, IConfiguration configu
                 "startDate" or "endDate" => present && value.ValueKind == JsonValueKind.String ? Instant(value.GetString()!, name == "endDate") : null,
                 "limit" => present && value.TryGetInt32(out var limit) ? Math.Clamp(limit, 1, 10) : 5,
                 "comparePrevious" => present && value.ValueKind is JsonValueKind.True or JsonValueKind.False && value.GetBoolean(),
+                "destination" => present && value.ValueKind == JsonValueKind.String ? value.GetString()!.Trim() : throw new BusinessException("aiInvalidArguments"),
                 _ => throw new BusinessException("aiInvalidArguments"),
             };
         }

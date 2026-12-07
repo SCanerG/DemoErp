@@ -11,10 +11,11 @@ public sealed class AiAssistantService(AiAssistantOptions options, IAiModelClien
     AiRequestQuota quota, ILogger<AiAssistantService> logger, AiConversationStore conversations, AiExecutionJournal journal, AiResponseDiagnostics diagnostics)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
-    public AiStatus Status() => new(options.Enabled, options.Configured, options.Enabled && options.Configured, options.Provider, options.Provider == "Mock", options.RetentionDays);
+    public AiStatus Status() => new(options.Enabled, options.Configured, options.Enabled && options.Configured, options.Provider, options.Provider == "Mock", options.RetentionDays, options.Provider == "Ollama" && options.OllamaGpuEndpoint.Length > 0);
     public async Task<AiChatResponse> Chat(AiChatRequest request, ClaimsPrincipal principal, string requestId, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(request.Message) || request.Message.Length > 2000 || request.Language is not ("en" or "tr") || request.Agent is not ("reporting" or "inventory")) throw new BusinessException("aiInvalidRequest");
+        if (string.IsNullOrWhiteSpace(request.Message) || request.Message.Length > 2000 || request.Language is not ("en" or "tr") || request.Agent is not ("reporting" or "inventory") || request.Compute is not (null or "cpu" or "gpu")) throw new BusinessException("aiInvalidRequest");
+        OllamaCompute.Current = request.Compute;
         if (request.ConversationId is not null && !request.Remember) throw new BusinessException("aiInvalidRequest");
         if (AiOutputValidator.ContainsSecret(request.Message, options.ApiKey)) throw new BusinessException("aiSensitiveInput");
         if (!options.Enabled) throw new BusinessException("aiDisabled", 503);
@@ -49,12 +50,17 @@ public sealed class AiAssistantService(AiAssistantOptions options, IAiModelClien
             var ids = new HashSet<string>(StringComparer.Ordinal);
             var pendingReport=options.Provider=="Ollama"&&request.Agent=="reporting"?AiReportIntent.Pending(request.Message):null;
             var overview = options.Provider == "Ollama" ? AiReportIntent.InventoryOverview(request.Message) : null;
+            // Local Live chat: recognised questions run one report directly and answer from the verified facts.
+            var routed = request.Compute is not null && options.Provider == "Ollama" && pendingReport is null && overview is null
+                ? LocalIntentRouter.Route(request.Message, DateTimeOffset.UtcNow) : null;
             for (var round = 0; round <= 2; round++)
             {
                 var finalPhase=messages.Last().Role=="tool" && options.Provider=="Ollama";
                 var pendingFacts=pendingReport is not null?verifiedFacts.Select(f=>f.Data).OfType<AiPendingOrders>().SingleOrDefault():null;
                 var inventory = overview is null ? null : verifiedFacts.Select(f => f.Data).OfType<AiInventoryOverview>().SingleOrDefault();
-                var turn = round == 0 && overview is not null ? new AiModelTurn(null, null, [overview])
+                var turn = round == 0 && routed is not null ? new AiModelTurn(null, null, [routed])
+                    : routed is not null && verifiedFacts.Count > 0 ? new AiModelTurn(AiTrustedSummary.Plain(verifiedFacts, request.Language), request.Language, [], 0, "deterministic")
+                    : round == 0 && overview is not null ? new AiModelTurn(null, null, [overview])
                     : inventory is not null ? new AiModelTurn(request.Language == "tr"
                         ? $"Stok raporunda {inventory.TotalProducts} ürün var. {inventory.LowStockProducts} ürün düşük stokta, {inventory.OutOfStockProducts} ürünün stoğu tükenmiş."
                         : $"The inventory report contains {inventory.TotalProducts} products. {inventory.LowStockProducts} have low stock and {inventory.OutOfStockProducts} are out of stock.", request.Language, [], 0, "deterministic")
@@ -95,13 +101,13 @@ public sealed class AiAssistantService(AiAssistantOptions options, IAiModelClien
                 }
                 await executor.Recheck(principal, AccessPolicies.BusinessRead, token);
                 // A model-only answer cannot establish business facts. Return a deterministic no-data response.
-                var answer = sources.Count > 0 ? hasData ? turn.Answer : request.Language == "tr"
+                var answer = sources.Count > 0 ? hasData || routed is not null ? turn.Answer : request.Language == "tr"
                     ? "İstenen raporlarda eşleşen kayıt bulunamadı. Kaynaklardaki dönem ve güncel stok kapsamını kontrol edin; eksik geçmiş veriler tahmin edilmedi."
                     : "No matching records were found in the requested reports. Check the period and current-stock scope in the sources; missing historical data was not estimated."
                     : request.Language == "tr"
                     ? "Yalnızca izinli satış, sipariş ve stok raporlarını okuyabilirim. Bu soru için rapor verisi alınmadı; kayıt değiştiremiyorum."
                     : "I can only read approved sales, order and inventory reports. No report data was retrieved for this question; I cannot change records.";
-                var response = new AiChatResponse(answer!, request.Language, DateTimeOffset.UtcNow, sources, requestId, conversation?.Id, executionId, options.Provider == "Mock", options.Provider=="Mock"?"mock":sources.Count==0||!hasData?"deterministic":turn.ResponseKind);
+                var response = new AiChatResponse(answer!, request.Language, DateTimeOffset.UtcNow, sources, requestId, conversation?.Id, executionId, options.Provider == "Mock", options.Provider=="Mock"?"mock":sources.Count==0||!hasData?"deterministic":turn.ResponseKind, verifiedFacts, OllamaCompute.Choice?.Used);
                 if (conversation is not null) await conversations.Append(conversation, request.Message.Trim(), response, principal, token);
                 outcome = "success";
                 logger.LogInformation("AI answer execution {ExecutionId} responseKind {ResponseKind}",executionId,response.ResponseKind);

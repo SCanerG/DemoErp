@@ -10,6 +10,17 @@ public sealed class AiController(AiAssistantService assistant, AiConversationSto
 {
     [HttpGet("status")]
     public ActionResult<AiStatus> Status() => Ok(assistant.Status());
+    // Live chat warm-up: loads the local model for the chosen processor so the first question does not wait for it.
+    [HttpPost("warm"), RequestSizeLimit(200)]
+    public async Task<IActionResult> Warm(AiWarmRequest request, [FromServices] OllamaModelClient ollama, CancellationToken ct)
+    {
+        if (request.Compute is not ("cpu" or "gpu")) return BadRequest();
+        OllamaCompute.Current = request.Compute;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(90));
+        try { await ollama.Warm(deadline.Token); } catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { }
+        return NoContent();
+    }
     [HttpPost("order-drafts"), RequestSizeLimit(16000)]
     public async Task<ActionResult<OrderDraft>> Draft(OrderDraftRequest request, CancellationToken ct) =>
         Ok(await drafts.Prepare(request, User, HttpContext.TraceIdentifier, ct));

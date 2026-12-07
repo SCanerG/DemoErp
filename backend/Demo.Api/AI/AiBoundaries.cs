@@ -52,9 +52,11 @@ public static partial class AiOutputValidator
             "get_low_stock_products" or "get_out_of_stock_products" => result.Data is List<AiStock>,
             "get_inventory_overview" => result.Data is AiInventoryOverview,
             "get_pending_orders" => result.Data is AiPendingOrders,
+            "get_open_orders_by_destination" => result.Data is AiDestinationOrders,
             "get_stock_risk" => result.Data is List<AiStockRisk>, _ => false };
         if (result.Data is System.Collections.ICollection rows && rows.Count > (tool.Name == "get_order_status_summary" ? 4 : 10)) validType = false;
         if (result.Data is AiPendingOrders pending && pending.Orders.Count > 10) validType = false;
+        if (result.Data is AiDestinationOrders shipping && shipping.Orders.Count > 10) validType = false;
         if (!validType || result.Source != tool.Name || result.Currency != "USD") throw new BusinessException("aiToolFailure", 503);
         var payload = JsonSerializer.Serialize(result, AiAssistantService.Json);
         if (payload.Length > 20000 || ContainsSecret(payload, key)) throw new BusinessException("aiToolFailure", 503);

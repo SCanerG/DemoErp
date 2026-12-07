@@ -52,7 +52,7 @@ public sealed class OpenAiClientTests
         Assert.False(root.GetProperty("parallel_tool_calls").GetBoolean()); Assert.Equal(1000, root.GetProperty("max_output_tokens").GetInt32());
         Assert.Equal("json_schema", root.GetProperty("text").GetProperty("format").GetProperty("type").GetString());
         Assert.True(root.GetProperty("text").GetProperty("format").GetProperty("strict").GetBoolean());
-        var tools = root.GetProperty("tools"); Assert.Equal(9, tools.GetArrayLength());
+        var tools = root.GetProperty("tools"); Assert.Equal(AiToolRegistry.All.Count, tools.GetArrayLength());
         foreach (var tool in tools.EnumerateArray()) { Assert.Equal("function", tool.GetProperty("type").GetString()); Assert.True(tool.GetProperty("strict").GetBoolean()); Assert.False(tool.GetProperty("parameters").GetProperty("additionalProperties").GetBoolean()); }
     }
     [Fact]

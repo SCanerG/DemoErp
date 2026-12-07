@@ -41,7 +41,7 @@ public sealed class OllamaTests
         history.Add(new("assistant","",turn.Calls)); history.Add(new("tool","{}",CallId:call.Id));
         var final = await client.Complete(history,AiToolRegistry.All,Ct); Assert.Equal("tr",final.Language);
         Assert.Equal("http://127.0.0.1:11434/api/chat",transport.Endpoint!.ToString()); Assert.Null(transport.Authorization);
-        using var first = JsonDocument.Parse(transport.Payloads[0]); Assert.Equal(9,first.RootElement.GetProperty("tools").GetArrayLength());
+        using var first = JsonDocument.Parse(transport.Payloads[0]); Assert.Equal(AiToolRegistry.All.Count,first.RootElement.GetProperty("tools").GetArrayLength());
         Assert.False(first.RootElement.GetProperty("think").GetBoolean()); Assert.False(first.RootElement.GetProperty("stream").GetBoolean());
         using var second = JsonDocument.Parse(transport.Payloads[1]); Assert.True(second.RootElement.TryGetProperty("format",out _));
         Assert.Contains("tool_name",transport.Payloads[1]); Assert.DoesNotContain("Bearer",transport.Payloads[1]);
@@ -73,5 +73,32 @@ public sealed class OllamaTests
         using var transport=new ResponsesTransport(_=>ResponsesTransport.Json("{}")) { Wait = ct=>Task.Delay(Timeout.Infinite,ct) };
         using var http=new HttpClient(transport); using var cts=new CancellationTokenSource(TimeSpan.FromMilliseconds(30));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>new OllamaModelClient(Settings,http).Complete([new("user","Stock")],[],cts.Token));
+    }
+
+    [Theory]
+    [InlineData(null, "http://127.0.0.1:11434/api/chat", false)]
+    [InlineData("cpu", "http://127.0.0.1:11434/api/chat", true)]
+    [InlineData("gpu", "http://host.docker.internal:11434/api/chat", false)]
+    public async Task The_processor_choice_selects_the_endpoint_and_keeps_cpu_requests_off_the_graphics_card(string? compute, string endpoint, bool cpuOnly)
+    {
+        using var transport = new ResponsesTransport(_ => ResponsesTransport.Json(Envelope("{\"role\":\"assistant\",\"content\":\"{\\\"answer\\\":\\\"Tamam.\\\",\\\"language\\\":\\\"tr\\\"}\"}")));
+        using var http = new HttpClient(transport);
+        var client = new OllamaModelClient(new AiAssistantOptions { Enabled = true, Provider = "Ollama", AllowDevelopmentMock = true, Model = "qwen3:8b", TimeoutSeconds = 120, OllamaGpuEndpoint = "http://host.docker.internal:11434" }, http);
+        OllamaCompute.Current = compute;
+        try { await client.Complete([new("user", "Merhaba")], [], Ct); }
+        finally { OllamaCompute.Current = null; }
+        Assert.Equal(endpoint, transport.Endpoint!.ToString());
+        using var sent = JsonDocument.Parse(transport.Payloads[0]);
+        Assert.Equal(cpuOnly, sent.RootElement.GetProperty("options").TryGetProperty("num_gpu", out var layers) && layers.GetInt32() == 0);
+    }
+    [Theory]
+    [InlineData("http://host.docker.internal:11434", true)]
+    [InlineData("http://evil.example:11434", false)]
+    [InlineData("http://host.docker.internal:11434/x", false)]
+    public void Only_the_known_gpu_endpoint_is_accepted(string value, bool accepted)
+    {
+        var options = AiAssistantOptions.Read(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
+            ["AiAssistant:Provider"] = "Ollama", ["OLLAMA_GPU_ENDPOINT"] = value }).Build(), true);
+        Assert.Equal(accepted ? value : "", options.OllamaGpuEndpoint);
     }
 }

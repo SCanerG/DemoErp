@@ -130,4 +130,44 @@ public sealed class LiveVoiceTests(ApiFixture fixture) : IClassFixture<ApiFixtur
         Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
         Assert.Contains("geminiKeyMissing", await refused.Content.ReadAsStringAsync(Ct));
     }
+
+    [Fact]
+    public async Task Open_orders_are_found_by_destination_in_the_customer_address_with_country_synonyms()
+    {
+        using (var scope = fixture.App.Services.CreateScope()) {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var category = new Category { Name = "Export goods" };
+            var product = new Product { Name = "Export carton " + Guid.NewGuid().ToString("N")[..6], CategoryId = category.Id, Price = 10, IsActive = true };
+            var customer = new Customer { Name = "Synthetic US buyer", Address = "500 Market St, Austin, Texas, USA" };
+            db.AddRange(category, product, customer);
+            foreach (var (status, total) in new[] { (OrderStatus.Pending, 120m), (OrderStatus.Confirmed, 80m), (OrderStatus.Completed, 999m) })
+                db.Orders.Add(new Order { WarehouseId = Guid.Parse("80000000-0000-0000-0000-000000000001"), OrderNumber = $"US-{Guid.NewGuid():N}"[..20], CustomerId = customer.Id,
+                    Status = status, TotalAmount = total, Items = [new() { ProductId = product.Id, Quantity = 1, UnitPrice = total, LineTotal = total }] });
+            await db.SaveChangesAsync(Ct);
+        }
+        using var app = App(new TokenServer());
+        using var manager = await Client(app, UserRole.Manager);
+        foreach (var destination in new[] { "Amerika", "ABD", "Texas" }) {
+            var response = await manager.PostAsJsonAsync("/api/ai/live/tool", new { name = "get_open_orders_by_destination", args = new { destination, limit = 5 } }, Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var data = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("data");
+            Assert.Equal(2, data.GetProperty("totalOrders").GetInt32());
+            Assert.Equal(200m, data.GetProperty("totalAmount").GetDecimal());
+            Assert.DoesNotContain("Austin", data.GetRawText()); // no address or customer name leaves the API
+        }
+        var none = await manager.PostAsJsonAsync("/api/ai/live/tool", new { name = "get_open_orders_by_destination", args = new { destination = "Japonya" } }, Ct);
+        Assert.Equal(0, (await none.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("data").GetProperty("totalOrders").GetInt32());
+        Assert.Equal("aiInvalidArguments", Assert.Throws<BusinessException>(() => AiToolRegistry.Validate(AiToolRegistry.Find("get_open_orders_by_destination"), """{"destination":"x%'; drop","limit":5}""")).Code);
+    }
+
+    [Fact]
+    public void A_local_model_may_omit_the_row_count_and_add_a_Turkish_case_suffix()
+    {
+        var canonical = OllamaReportingArguments.Canonicalize("get_open_orders_by_destination", """{"destination":"Amerika'ya"}""", AiToolRegistry.All, out var defaults);
+        Assert.Equal("limit", defaults);
+        var args = AiToolRegistry.Validate(AiToolRegistry.Find("get_open_orders_by_destination"), canonical);
+        Assert.Equal(5, args.Limit);
+        Assert.Contains("usa", ReportingService.DestinationTerms(args.Destination!));
+        Assert.Null(OllamaReportingArguments.Canonicalize("get_top_products", "{}", AiToolRegistry.All, out var other) is var _ ? other : "unexpected");
+    }
 }

@@ -73,6 +73,9 @@ public static partial class AiVerifiedNumbers
 }
 public static class AiTrustedSummary
 {
+    // The verified summary without the "explanation unavailable" header, for answers that never asked a model.
+    public static string Plain(IReadOnlyList<AiToolResult> facts, string language) =>
+        string.Join("\n\n", Tools(facts, language).Split("\n\n").Skip(1));
     public static string Tools(IReadOnlyList<AiToolResult> facts,string language)
     {
         var tr=language=="tr";var lines=new List<string>{tr?AiAnswerComposer.TurkishFallback:AiAnswerComposer.EnglishFallback};
@@ -85,6 +88,7 @@ public static class AiTrustedSummary
                     foreach(var r in rows.Take(5))lines.Add(tr?$"{r.Product} ürününün mevcut stoğu {r.QuantityOnHand} adet, minimum stok seviyesi {r.MinimumStockLevel} adettir. Stok ihtiyacını kaynak rapordan inceleyin.":$"{r.Product} currently has {r.QuantityOnHand} units; its minimum stock level is {r.MinimumStockLevel}. Review the source report for replenishment.");break;
                 case AiInventoryOverview i:lines.Add(tr?$"Stok raporunda {i.TotalProducts} ürün bulunuyor. {i.LowStockProducts} ürün düşük stokta, {i.OutOfStockProducts} ürünün stoğu tükenmiş.":$"The inventory report contains {i.TotalProducts} products. {i.LowStockProducts} have low stock and {i.OutOfStockProducts} are out of stock.");break;
                 case AiSalesComparison s:lines.Add(tr?$"Seçili dönemde {s.Current.CompletedOrders} sipariş tamamlandı. Kayıtlı satış tutarı {s.Current.Sales} USD.":$"In the selected period, {s.Current.CompletedOrders} orders were completed, with recorded sales of {s.Current.Sales} USD.");break;
+                case AiDestinationOrders d:lines.Add(tr?$"{d.Destination} için gönderilmeyi bekleyen {d.TotalOrders} sipariş var; toplam tutar {d.TotalAmount} USD.":$"There are {d.TotalOrders} open orders for {d.Destination}, totalling {d.TotalAmount} USD.");break;
                 case AiPendingOrders p:lines.Add(tr?$"Şu anda onay bekleyen {p.TotalPendingOrders} sipariş var.":$"There are currently {p.TotalPendingOrders} orders awaiting confirmation.");break;
             }
         }

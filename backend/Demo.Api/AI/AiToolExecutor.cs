@@ -69,6 +69,10 @@ public sealed class AiToolExecutor(ReportingService reports, AppDbContext db, IA
                 case "get_inventory_overview":
                     var overview = await reports.InventoryOverview(ct);
                     data = new AiInventoryOverview(overview.TotalProducts, overview.InStockProducts, overview.LowStockProducts, overview.OutOfStockProducts); break;
+                case "get_open_orders_by_destination":
+                    var shipping = await reports.OpenOrdersByDestination(args.Destination!, args.Limit, ct);
+                    data = new AiDestinationOrders(Name(args.Destination!), shipping.TotalOrders, shipping.TotalAmount,
+                        shipping.Orders.Select(o => new AiDestinationOrder(Name(o.OrderNumber), o.Status.ToString(), o.OrderDate, o.TotalAmount)).ToList()); break;
                 case "get_pending_orders":
                     var pending = await reports.PendingOrders(args.Limit, ct);
                     data = new AiPendingOrders(pending.TotalPendingOrders, pending.Orders.Select(o => new AiPendingOrder(Name(o.OrderNumber), o.OrderDate, o.TotalAmount)).ToList()); break;
@@ -84,11 +88,11 @@ public sealed class AiToolExecutor(ReportingService reports, AppDbContext db, IA
                 default: throw new BusinessException("aiUnknownTool");
             }
             var basis = tool.Name switch { "get_order_status_summary" => "OrderDate period; current statuses",
-                "get_inventory_overview" or "get_pending_orders" or "get_low_stock_products" or "get_out_of_stock_products" => "Current snapshot",
+                "get_inventory_overview" or "get_pending_orders" or "get_open_orders_by_destination" or "get_low_stock_products" or "get_out_of_stock_products" => "Current snapshot",
                 "get_stock_risk" => "CompletedAt historical demand; current stock; target=max(minimum+1,ceil(14*rounded_daily_demand)); replenishment=max(0,target-stock); policy suggestion, not forecast; zero-demand excluded",
                 _ => "CompletedAt historical sales; legacy without CompletedAt excluded; any stock is current" };
             var hasData = data switch { AiSalesComparison s => s.Current.CompletedOrders > 0 || s.Previous?.CompletedOrders > 0,
-                AiInventoryOverview i => i.TotalProducts > 0, AiPendingOrders p => p.TotalPendingOrders > 0,
+                AiInventoryOverview i => i.TotalProducts > 0, AiPendingOrders p => p.TotalPendingOrders > 0, AiDestinationOrders d => d.TotalOrders > 0,
                 List<StatusCount> statuses => statuses.Any(s => s.Count > 0), System.Collections.ICollection items => items.Count > 0, _ => false };
             return (new(tool.Name, DateTimeOffset.UtcNow, args.StartDate, args.EndDate, basis, "USD", hasData, data),
                 new("report", tool.Name, tool.Label, JsonSerializer.SerializeToElement(args, AiAssistantService.Json), tool.ReportPath));
