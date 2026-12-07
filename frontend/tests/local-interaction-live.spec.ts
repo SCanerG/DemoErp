@@ -290,3 +290,27 @@ test('Gemini Live answers a spoken Turkish question from real ERP stock data and
   await live.getByRole('button', { name: 'End conversation' }).click();
   await expect(live.getByRole('button', { name: 'Start conversation' })).toBeVisible();
 });
+
+test('Local live chat turns a spoken Turkish question into a written answer with report figures', async ({ page, context }) => {
+  test.skip(process.env.ERP_LOCAL_LIVE_CHAT !== '1' || !waveform, 'Opt in with ERP_LOCAL_LIVE_CHAT=1 and a spoken question waveform.');
+  test.setTimeout(240000);
+  await context.grantPermissions(['microphone']);
+  await login(page);
+  await page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: 'Live chat', exact: true }).click();
+  await page.getByRole('tab', { name: /Local · written answers/ }).click();
+  const local = page.getByRole('region', { name: 'Local voice commands' });
+  await local.getByRole('button', { name: 'Start listening' }).click();
+  await expect(local.locator('[data-local-line="user"]').first()).toContainText(/\S{3}/, { timeout: 60000 });
+  await expect(local.locator('[data-local-line="assistant"]').first()).toBeVisible({ timeout: 150000 });
+  console.log('Local heard:', await local.locator('[data-local-line="user"]').first().textContent());
+  console.log('Local answered:', await local.locator('[data-local-line="assistant"]').first().textContent());
+  await local.getByRole('button', { name: 'Stop listening' }).click();
+  await local.getByLabel('Or type your question').fill('Amerika siparişimiz ne kadar?');
+  await local.getByRole('button', { name: 'Send question' }).click();
+  await expect(local.locator('[data-local-line="assistant"]').nth(1)).toBeVisible({ timeout: 150000 });
+  console.log('Local typed answer:', await local.locator('[data-local-line="assistant"]').nth(1).textContent());
+  if (process.env.ERP_LIVE_SCREENSHOT) await page.screenshot({ path: process.env.ERP_LIVE_SCREENSHOT, fullPage: true });
+  // Gemini mode is still there and untouched.
+  await page.getByRole('tab', { name: /Gemini · spoken answers/ }).click();
+  await expect(page.getByRole('region', { name: 'Live voice conversation' })).toBeVisible();
+});

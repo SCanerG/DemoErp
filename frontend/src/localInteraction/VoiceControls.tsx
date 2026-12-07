@@ -21,7 +21,7 @@ function writeTag(view: DataView, offset: number, tag: string) {
   for (let i = 0; i < tag.length; i++) view.setUint8(offset + i, tag.charCodeAt(i));
 }
 
-async function waveFromRecording(recording: Blob) {
+export async function waveFromRecording(recording: Blob) {
   const decoder = new AudioContext();
   try {
     const decoded = await decoder.decodeAudioData(await recording.arrayBuffer());

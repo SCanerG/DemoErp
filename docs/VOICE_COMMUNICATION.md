@@ -79,3 +79,16 @@ Measured on 6 December 2026 with Chrome and a synthetic Turkish question: the mo
 ```powershell
 .\scripts\test-local-interaction.ps1 -ToolRoot ..\work\local-interaction-tools -Waveform <question.wav> -GeminiLive -Filter 'Gemini Live'
 ```
+
+## Local live chat (no cloud)
+
+The **Live chat** page has a second tab, **Local · written answers**: speak a question, whisper.cpp writes it down and the answer comes back as text with the figures in tables. Nothing leaves the computer.
+
+- Common Turkish questions (sales for a period, top products or customers, pending orders, orders to a country or city, stock) are recognised by `LocalIntentRouter` and answered straight from one read-only report, without a model call. Everything else goes to the local Ollama model with the same read-only tools.
+- The page loads the model when it opens (`POST /api/ai/warm`), so the first question does not wait for it.
+
+### Optional CPU + GPU mode
+
+Set `OLLAMA_GPU_ENDPOINT=http://host.docker.internal:11434` in `.env` and run Ollama for Windows on the same computer (`ollama pull qwen3:1.7b`), then `docker compose up -d backend`. The page then offers **CPU only** and **CPU + GPU**. CPU only runs on the Docker Ollama with `num_gpu=0`. If the graphics-card Ollama is stopped or fails, the answer is given on the CPU and the page says so. Only `http://host.docker.internal:11434` and `http://127.0.0.1:11435` are accepted.
+
+A laptop with a GeForce GTX 1050 powered off under medium GPU load (about 600 prompt tokens) on 7 December 2026, with an older and with a current driver. Small requests passed. Test GPU mode on hardware that passes a GPU stress test.

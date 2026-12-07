@@ -1,0 +1,207 @@
+import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { api, errorText } from '../api';
+import { t } from '../i18n';
+import { AiResponseText } from '../AiResponseText';
+import { FactsView, type Fact } from './FactsView';
+import { EnergyVad, rootMeanSquare } from './vad';
+import { waveFromRecording } from './VoiceControls';
+
+type Answer = { answer: string; responseKind?: string; compute?: Compute | null; sources: { name: string; label: string; reportPath: string }[]; facts?: Fact[] | null };
+type Compute = 'cpu' | 'gpu';
+type Turn = { question: string; answer?: Answer; error?: string; seconds?: number; compute: Compute };
+type Phase = 'idle' | 'listening' | 'transcribing' | 'thinking';
+type Mic = { stream: MediaStream; context: AudioContext; timer: number; recorder?: MediaRecorder; chunks: BlobPart[] };
+
+/** Voice in, written answer out: Whisper and the configured local model, with the verified report rows on screen. */
+export function LocalVoiceChat() {
+  const local = useQuery({ queryKey: ['local-interaction-status'], queryFn: ({ signal }) => api<{ transcription: boolean }>('/ai/local/status', { signal }, 'json', false), retry: false, staleTime: 15000 });
+  const ai = useQuery({ queryKey: ['ai-status'], queryFn: ({ signal }) => api<{ available: boolean; provider?: string; gpuInference?: boolean }>('/ai/status', { signal }), retry: false });
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [typed, setTyped] = useState('');
+  const [error, setError] = useState('');
+  const [elapsed, setElapsed] = useState(0);
+  const [compute, setCompute] = useState<Compute>(() => sessionStorage.getItem('demoerp.local-chat.compute') === 'gpu' ? 'gpu' : 'cpu');
+  const computeRef = useRef<Compute>(compute);
+  const choose = (value: Compute) => { computeRef.current = value; sessionStorage.setItem('demoerp.local-chat.compute', value); setCompute(value); };
+  // Load the model for the chosen processor in the background, so the first question does not wait for it.
+  const gpu = !!ai.data?.gpuInference;
+  useEffect(() => {
+    if (!ai.data?.available) return;
+    void api('/ai/warm', { method: 'POST', body: JSON.stringify({ compute: gpu ? compute : 'cpu' }) }, 'json', false).catch(() => { });
+  }, [ai.data?.available, gpu, compute]);
+  const mic = useRef<Mic>(undefined);
+  const phaseRef = useRef<Phase>('idle');
+  const busy = useRef<AbortController>(undefined);
+  const bottom = useRef<HTMLDivElement>(null);
+  const move = (value: Phase) => { phaseRef.current = value; setPhase(value); };
+
+  useEffect(() => () => stop(), []);
+  useEffect(() => { bottom.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [turns]);
+  useEffect(() => {
+    if (phase !== 'transcribing' && phase !== 'thinking') return;
+    const started = Date.now();
+    setElapsed(0);
+    const timer = window.setInterval(() => setElapsed(Math.round((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [phase]);
+
+  function stop() {
+    busy.current?.abort();
+    busy.current = undefined;
+    const current = mic.current;
+    mic.current = undefined;
+    if (current) {
+      window.clearInterval(current.timer);
+      if (current.recorder?.state === 'recording') { current.recorder.onstop = null; current.recorder.stop(); }
+      current.stream.getTracks().forEach(track => track.stop());
+      void current.context.close().catch(() => { });
+    }
+    move('idle');
+  }
+
+  // Each utterance is one recording: speech followed by about a second of silence ends it.
+  function listen() {
+    const current = mic.current;
+    if (!current) return;
+    current.chunks = [];
+    const recorder = new MediaRecorder(current.stream);
+    current.recorder = recorder;
+    recorder.ondataavailable = event => { if (event.data.size) current.chunks.push(event.data); };
+    recorder.onstop = () => void utterance(current, new Blob(current.chunks, { type: recorder.mimeType }));
+    recorder.start();
+    move('listening');
+    const analyser = current.context.createAnalyser();
+    current.context.createMediaStreamSource(current.stream).connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    const vad = new EnergyVad(1000, 300, 15000);
+    window.clearInterval(current.timer);
+    current.timer = window.setInterval(() => {
+      if (mic.current !== current || recorder.state !== 'recording') return;
+      analyser.getFloatTimeDomainData(samples);
+      const state = vad.push(rootMeanSquare(samples), 100);
+      if (state === 'end') { window.clearInterval(current.timer); recorder.stop(); }
+      else if (state === 'timeout') { recorder.onstop = null; recorder.stop(); listen(); }
+    }, 100);
+  }
+
+  async function utterance(current: Mic, recording: Blob) {
+    if (mic.current !== current) return;
+    move('transcribing');
+    try {
+      const form = new FormData();
+      form.append('file', await waveFromRecording(recording), 'question.wav');
+      const controller = new AbortController();
+      busy.current = controller;
+      const heard = await api<{ text: string }>('/ai/local/transcribe', { method: 'POST', body: form, signal: controller.signal });
+      const text = heard.text.replace(/\[[^\]]*\]|\([^)]*\)/g, '').trim();
+      if (mic.current !== current) return;
+      if (text.length >= 3) await ask(text);
+    } catch (err) {
+      if (mic.current === current) setError(errorText(err));
+    }
+    if (mic.current === current) listen();
+  }
+
+  async function ask(question: string) {
+    const controller = new AbortController();
+    busy.current = controller;
+    move('thinking');
+    setError('');
+    const started = Date.now();
+    const processor = ai.data?.gpuInference ? computeRef.current : 'cpu';
+    setTurns(previous => [...previous.slice(-19), { question, compute: processor }]);
+    try {
+      const answer = await api<Answer>('/ai/chat', { method: 'POST', body: JSON.stringify({ message: question, language: 'tr', compute: processor }), signal: controller.signal });
+      setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? { ...turn, answer, seconds: Math.round((Date.now() - started) / 1000) } : turn));
+    } catch (err) {
+      if (!controller.signal.aborted) setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? { ...turn, error: errorText(err) } : turn));
+    } finally {
+      if (busy.current === controller) busy.current = undefined;
+    }
+  }
+
+  async function start() {
+    setError('');
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('localMicrophoneUnavailable');
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      const context = new AudioContext();
+      await context.resume();
+      mic.current = { stream, context, timer: 0, chunks: [] };
+      listen();
+    } catch (err) {
+      stop();
+      setError(err instanceof DOMException && err.name === 'NotAllowedError' ? t('localMicrophoneDenied') : errorText(err));
+    }
+  }
+
+  async function submitTyped() {
+    const question = typed.trim();
+    if (!question || phaseRef.current === 'thinking' || phaseRef.current === 'transcribing') return;
+    setTyped('');
+    const listening = !!mic.current;
+    if (mic.current?.recorder?.state === 'recording') { mic.current.recorder.onstop = null; mic.current.recorder.stop(); window.clearInterval(mic.current.timer); }
+    await ask(question);
+    if (listening && mic.current) listen(); else move('idle');
+  }
+
+  if (local.isPending || ai.isPending) return <p role="status">{t('Loading…')}</p>;
+  const ready = !!local.data?.transcription && !!ai.data?.available;
+  const active = phase !== 'idle';
+  const label = { idle: ready ? 'Tap the microphone and ask your question' : '', listening: 'Listening — ask your question',
+    transcribing: 'Converting your speech to text on this server', thinking: 'The local model is preparing the answer' }[phase];
+  const orb = { idle: 'bg-slate-800 text-white', listening: 'bg-sky-600 text-white ring-8 ring-sky-100 animate-pulse',
+    transcribing: 'bg-slate-500 text-white', thinking: 'bg-amber-500 text-white ring-8 ring-amber-100' }[phase];
+  return <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+    <section className="panel flex min-h-[60vh] flex-col gap-5" aria-label={t('Local voice commands')}>
+      {!ready && <p className="notice">{t(!local.data?.transcription ? 'Local speech recognition is not configured on the server.' : 'The local AI model is not available.')}</p>}
+      <div className="flex flex-col items-center gap-4 py-6 text-center">
+        <button type="button" onClick={() => active ? stop() : void start()} disabled={!ready} aria-pressed={active}
+          className={`flex h-36 w-36 flex-col items-center justify-center gap-2 rounded-full shadow-lg transition-all disabled:opacity-50 ${orb}`}>
+          <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {active ? <path d="M7 7h10v10H7z" /> : <path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0 M12 18v3 M8 21h8" />}
+          </svg>
+          <span className="text-sm font-semibold">{t(active ? 'Stop listening' : 'Start listening')}</span>
+        </button>
+        {ai.data?.gpuInference && <div role="radiogroup" aria-label={t('Processor for the local model')} className="flex gap-2">
+          {(['cpu', 'gpu'] as const).map(value => <button key={value} type="button" role="radio" aria-checked={compute === value} disabled={phase === 'thinking' || phase === 'transcribing'}
+            onClick={() => choose(value)} className={`rounded-lg border px-3 py-1.5 text-sm ${compute === value ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-200 hover:bg-slate-50'}`}>
+            {t(value === 'gpu' ? 'CPU + GPU' : 'CPU only')}</button>)}
+        </div>}
+        <p role="status" data-local-phase={phase} className="min-h-6 text-base font-medium text-slate-700">
+          {label && t(label)}{(phase === 'transcribing' || phase === 'thinking') && ` · ${elapsed} ${t('s')}`}</p>
+      </div>
+      <div className="flex-1 space-y-3 overflow-y-auto rounded-lg border border-slate-100 p-3" style={{ maxHeight: '60vh' }}>
+        {!turns.length && <p className="py-8 text-center text-sm text-slate-500">{t('Your questions and the written answers appear here.')}</p>}
+        {turns.map((turn, index) => <div key={index} className="space-y-2">
+          <p className="ml-8 rounded-lg bg-slate-100 p-3" data-local-line="user"><span className="mb-1 block text-xs font-semibold text-slate-500">{t('You')}</span>{turn.question}</p>
+          {turn.answer && <div className="mr-8 space-y-3 rounded-lg bg-sky-50 p-3" data-local-line="assistant">
+            <span className="block text-xs font-semibold text-slate-500">{t('Assistant')} · {t((turn.answer.compute ?? turn.compute) === 'gpu' ? 'CPU + GPU' : 'CPU only')}{turn.compute === 'gpu' && turn.answer.compute === 'cpu' && ` (${t('graphics card unavailable')})`}{turn.seconds !== undefined && ` · ${turn.seconds} ${t('s')}`}</span>
+            <AiResponseText text={turn.answer.answer} />
+            {!!turn.answer.facts?.length && <FactsView facts={turn.answer.facts} />}
+          </div>}
+          {turn.error && <p role="alert" className="error-box">{turn.error}</p>}
+        </div>)}
+        <div ref={bottom} />
+      </div>
+      <form className="flex gap-2" onSubmit={event => { event.preventDefault(); void submitTyped(); }}>
+        <label className="sr-only" htmlFor="local-typed">{t('Or type your question')}</label>
+        <input id="local-typed" className="input flex-1" maxLength={2000} value={typed} onChange={event => setTyped(event.target.value)} placeholder={t('Or type your question')} disabled={!ready} />
+        <button className="button-secondary" disabled={!ready || !typed.trim() || phase === 'thinking' || phase === 'transcribing'}>{t('Send question')}</button>
+      </form>
+      {error && <p role="alert" className="error-box">{error}</p>}
+    </section>
+    <aside className="space-y-6">
+      <section className="panel space-y-3"><h2 className="font-semibold">{t('Try asking')}</h2>
+        <ul className="space-y-2 text-sm">{['How much did we sell this month?', 'How much is our America order?', 'Which products are running low on stock?', 'How many orders are waiting for confirmation?']
+          .map(example => <li key={example} className="rounded-lg bg-slate-50 p-3">“{t(example)}”</li>)}</ul></section>
+      <section className="panel space-y-2 text-sm text-slate-600"><h2 className="font-semibold text-slate-900">{t('Good to know')}</h2>
+        <p>{t('Speech recognition and the AI model run on the company server; nothing is sent to the cloud.')}</p>
+        <p>{t('Answers are written, with the report figures below them. Figures come only from ERP reports you are allowed to read.')}</p>
+        <p>{t('Local models run on the processor, so an answer can take up to a minute.')}</p>
+        {ai.data?.gpuInference && <p>{t('CPU only keeps the model off the graphics card; CPU + GPU uses the graphics card of the host computer. Each answer shows which one was used and how long it took.')}</p>}</section>
+    </aside>
+  </div>;
+}

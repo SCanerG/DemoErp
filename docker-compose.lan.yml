@@ -8,6 +8,7 @@
 # Phone: open https://<LAN_IP>:8443/ca.crt, install the certificate, then open https://<LAN_IP>:8443
 services:
   frontend-lan:
+    restart: unless-stopped
     build:
       context: ./frontend
       args:
