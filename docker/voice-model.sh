@@ -1,4 +1,5 @@
 #!/bin/sh
+# Ses modelini indirip hazırlar.
 set -eu
 name=${WHISPER_MODEL:-small}
 model=/models/ggml-$name.bin

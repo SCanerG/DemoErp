@@ -1,3 +1,4 @@
+// Yapay zekâ tablolarının Entity Framework eşlemesi.
 using Demo.Api.AI;
 using Demo.Api.Domain;
 using Microsoft.EntityFrameworkCore;

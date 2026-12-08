@@ -1,3 +1,4 @@
+// Yapay zekâ asistanı tarayıcı testleri.
 import { test, expect, type Page } from '@playwright/test';
 import { createAccount } from './admin-helper';
 

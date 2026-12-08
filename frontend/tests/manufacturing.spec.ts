@@ -1,3 +1,4 @@
+// Üretim ekranları tarayıcı testleri.
 import {test,expect,type Page} from '@playwright/test';
 import {bomSchema,productionSchema} from '../src/manufacturing-schemas';
 import {adminSession} from './admin-helper';

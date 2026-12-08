@@ -1,3 +1,4 @@
+// Stok hareketlerinin tutarlı biçimde işlenmesi.
 using System.Linq.Expressions;
 using Demo.Api.Contracts;
 using Demo.Api.Data;

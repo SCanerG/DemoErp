@@ -1,3 +1,4 @@
+// Depo, depo stoğu ve transfer varlıkları.
 namespace Demo.Api.Domain;
 
 public sealed class Warehouse

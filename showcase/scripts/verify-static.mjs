@@ -1,3 +1,4 @@
+// Derlenen statik çıktıyı denetler.
 import {readdir,readFile,stat,writeFile,mkdir} from 'node:fs/promises';
 import {strict as assert} from 'node:assert';
 async function walk(path){return (await Promise.all((await readdir(path,{withFileTypes:true})).map(e=>e.isDirectory()?walk(path+'/'+e.name):path+'/'+e.name))).flat();}

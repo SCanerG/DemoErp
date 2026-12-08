@@ -1,3 +1,4 @@
+// Kalite paneli ayarları ve veritabanı sınıfları.
 using Microsoft.EntityFrameworkCore;
 
 namespace Demo.Api.AI.Quality;

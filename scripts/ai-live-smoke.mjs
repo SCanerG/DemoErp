@@ -1,3 +1,4 @@
+// Yapay zekâ sohbetinin isteğe bağlı canlı denemesi.
 // Opt-in live acceptance check. Never seeds records, changes business data, or prints credentials/report bodies.
 import { pathToFileURL } from 'node:url';
 

@@ -1,3 +1,4 @@
+// OpenAI sağlayıcısı için istemci (isteğe bağlı, dış servis).
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using Demo.Api.Errors;
@@ -11,6 +12,7 @@ public sealed class OpenAiModelClient(AiAssistantOptions settings, HttpClient ht
 {
     // Scoped to one HTTP request. Opaque reasoning/function items are never persisted, logged or sent to the UI.
     private readonly Dictionary<string, IReadOnlyList<ResponseItem>> continuations = new(StringComparer.Ordinal);
+    // İsteği gönderir, cevabı veya araç çağrılarını ortak biçime çevirir.
     public async Task<AiModelTurn> Complete(IReadOnlyList<AiModelMessage> messages, IReadOnlyList<AiToolDefinition> tools, CancellationToken ct)
     {
         try
@@ -110,6 +112,7 @@ public sealed class OpenAiModelClient(AiAssistantOptions settings, HttpClient ht
         catch (HttpRequestException) { throw new AiProviderException("aiProviderUnavailable", 503); }
         catch (Exception) { throw new BusinessException("aiInvalidResponse", 502); }
     }
+    // Sağlayıcı hata kodlarını uygulamanın hata kodlarına çevirir.
     private static AiProviderException Failure(string? code, int status, int? totalTokens = null, TimeSpan? retryAfter = null) => code switch {
         "invalid_api_key" or "authentication_error" => new("aiProviderAuthentication", 503, totalTokens: totalTokens),
         "model_not_found" or "model_not_available" => new("aiModelUnavailable", 503, totalTokens: totalTokens),

@@ -1,3 +1,4 @@
+// Arayüz metinlerinin Türkçe karşılıkları. Anahtar İngilizce metindir.
 // English keys are also the default copy. All static UI copy belongs here.
 export const translations: Record<string, string> = {
   "Live chat provider": "Canlı sohbet sağlayıcısı",
@@ -1067,4 +1068,51 @@ Object.assign(translations, {
   'Figures come only from ERP reports you are allowed to read. Voice cannot create or change records.': 'Rakamlar yalnızca görme yetkiniz olan ERP raporlarından gelir. Sesle kayıt oluşturulamaz veya değiştirilemez.',
   'Your voice and the report answers are sent to Google Gemini. Do not use real confidential data on the free tier.': 'Sesiniz ve rapor yanıtları Google Gemini’ye gönderilir. Ücretsiz katmanda gerçek gizli veri kullanmayın.',
   'A conversation lasts up to 15 minutes. Headphones prevent the assistant from hearing itself.': 'Bir sohbet en fazla 15 dakika sürer. Kulaklık, asistanın kendi sesini duymasını önler.',
+});
+Object.assign(translations, {
+  'Live chat mode': 'Canlı sohbet türü',
+  'Gemini · spoken answers': 'Gemini · sesli yanıt',
+  'Local · written answers': 'Yerel · yazılı yanıt',
+  'Cloud': 'Bulut',
+  'On this server': 'Bu sunucuda',
+  'Local voice commands': 'Yerel sesli komutlar',
+  'Local speech recognition is not configured on the server.': 'Sunucuda yerel konuşma tanıma yapılandırılmamış.',
+  'The local AI model is not available.': 'Yerel yapay zekâ modeli kullanılamıyor.',
+  'Tap the microphone and ask your question': 'Mikrofona dokunun ve sorunuzu sorun',
+  'Listening — ask your question': 'Dinliyorum, sorunuzu sorun',
+  'Converting your speech to text on this server': 'Konuşmanız bu sunucuda yazıya çevriliyor',
+  'The local model is preparing the answer': 'Yerel model yanıtı hazırlıyor',
+  's': 'sn',
+  'Start listening': 'Dinlemeyi başlat',
+  'Stop listening': 'Dinlemeyi durdur',
+  'Your questions and the written answers appear here.': 'Sorularınız ve yazılı yanıtlar burada görünür.',
+  'Or type your question': 'Ya da sorunuzu yazın',
+  'How much is our America order?': 'Amerika siparişimiz ne kadar?',
+  'Speech recognition and the AI model run on the company server; nothing is sent to the cloud.': 'Konuşma tanıma ve yapay zekâ modeli şirket sunucusunda çalışır; buluta hiçbir şey gönderilmez.',
+  'Answers are written, with the report figures below them. Figures come only from ERP reports you are allowed to read.': 'Yanıtlar yazılıdır ve altında rapor rakamları gösterilir. Rakamlar yalnızca görme yetkiniz olan ERP raporlarından gelir.',
+  'Local models run on the processor, so an answer can take up to a minute.': 'Yerel modeller işlemcide çalıştığı için bir yanıt bir dakikaya kadar sürebilir.',
+  'Open orders by destination': 'Varış yerine göre açık siparişler',
+  'No matching records.': 'Eşleşen kayıt yok.',
+  'Sales value': 'Satış tutarı',
+  'Average order value': 'Ortalama sipariş tutarı',
+  'Change (%)': 'Değişim (%)',
+  'Destination': 'Varış yeri',
+  'Open orders': 'Açık sipariş',
+  'Daily average': 'Günlük ortalama',
+  'Days of stock left': 'Kalan stok günü',
+  'Target stock': 'Hedef stok',
+  'Count': 'Adet',
+});
+Object.assign(translations, {
+  'CPU only': 'Yalnız işlemci (CPU)',
+  'CPU + GPU': 'İşlemci + ekran kartı (GPU)',
+  'CPU + GPU + Thinking': 'İşlemci + ekran kartı + Düşünme',
+  'In thinking mode a larger model chooses which reports to read; this can take over a minute.': 'Düşünme modunda daha büyük bir model hangi raporları okuyacağına kendisi karar verir; cevap bir dakikayı geçebilir.',
+  'Functions called': 'Çağrılan fonksiyonlar',
+  'No data was read for this answer.': 'Bu cevap için veri okunmadı.',
+  'Processor for the local model': 'Yerel model için işlemci',
+  'CPU only keeps the model off the graphics card; CPU + GPU uses the graphics card of the host computer. Each answer shows which one was used and how long it took.': 'Yalnız işlemci modunda ekran kartı kullanılmaz; ekran kartı modunda sunucu bilgisayarın ekran kartı kullanılır. Her yanıtta hangisinin kullanıldığı ve süresi görünür.',
+});
+Object.assign(translations, {
+  'graphics card unavailable': 'ekran kartı kullanılamadı, işlemciyle yanıtlandı',
 });

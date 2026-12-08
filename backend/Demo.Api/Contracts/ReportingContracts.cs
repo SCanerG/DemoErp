@@ -1,3 +1,4 @@
+// Rapor filtreleri, sayfalama ve rapor satırı tipleri.
 using Demo.Api.Domain;
 using Demo.Api.Errors;
 
@@ -58,4 +59,6 @@ public sealed record SalesMetrics(decimal Sales, int CompletedOrders, decimal Av
 public sealed record InventoryOverview(int TotalProducts, int InStockProducts, int LowStockProducts, int OutOfStockProducts);
 public sealed record PendingOrderRow(string OrderNumber, DateTimeOffset OrderDate, decimal TotalAmount);
 public sealed record PendingOrderOverview(int TotalPendingOrders, List<PendingOrderRow> Orders);
+public sealed record DestinationOrderRow(string OrderNumber, OrderStatus Status, DateTimeOffset OrderDate, decimal TotalAmount);
+public sealed record DestinationOrderOverview(int TotalOrders, decimal TotalAmount, List<DestinationOrderRow> Orders);
 public sealed record StockCoverageRow(string Product, int QuantityOnHand, long RecentCompletedQuantity, decimal DailyAverage, decimal EstimatedDaysRemaining, int MinimumStockLevel = 0);

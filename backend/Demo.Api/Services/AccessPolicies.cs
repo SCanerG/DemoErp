@@ -1,3 +1,4 @@
+// Rol bazlı yetki politikaları.
 using Demo.Api.Domain;
 using Microsoft.AspNetCore.Authorization;
 

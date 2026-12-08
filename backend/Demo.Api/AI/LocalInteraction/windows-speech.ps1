@@ -1,3 +1,4 @@
+# Windows'ta kurulu çevrimdışı sesle metni WAV dosyasına okutur.
 # Speaks UTF-8 text from standard input with an installed offline Windows Turkish voice and writes a WAV file.
 # Requires Windows PowerShell 5.1 (WinRT projection). No network access.
 param([Parameter(Mandatory)][string]$Voice, [Parameter(Mandatory)][string]$OutFile)

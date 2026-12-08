@@ -1,3 +1,4 @@
+// İş akışı canlı testi ayarı.
 import { defineConfig } from '@playwright/test';
 
 // Explicit local write acceptance only; traces/screenshots must not capture login credentials.

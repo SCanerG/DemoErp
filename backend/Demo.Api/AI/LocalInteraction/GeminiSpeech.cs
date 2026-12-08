@@ -1,3 +1,4 @@
+// Gemini ile konuşmayı yazıya çevirme ve rapor özetleme (isteğe bağlı, dış servis).
 using System.Net;
 using System.Text.Json;
 using Demo.Api.Errors;

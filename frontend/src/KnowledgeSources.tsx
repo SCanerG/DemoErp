@@ -1,3 +1,4 @@
+// Belge cevabının kaynaklarını gösterir.
 import { useState } from 'react';
 import { api, errorText } from './api';
 import { t } from './i18n';

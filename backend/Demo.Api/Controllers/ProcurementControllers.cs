@@ -1,3 +1,4 @@
+// Tedarikçi, satın alma, mal kabul ve satın alma raporu uç noktaları.
 using Demo.Api.Contracts;
 using Demo.Api.Errors;
 using Demo.Api.Services;

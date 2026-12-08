@@ -1,7 +1,9 @@
+// Çok adımlı "Agent Center" akışının veri sözleşmeleri, sınırları ve basit yönlendirme kuralları.
 using System.Text.Json;
 using Demo.Api.Errors;
 namespace Demo.Api.AI.Agents;
 
+// İstek, plan ve sonuç kayıtları. Agent'lar birbirleriyle serbest metin yerine bu tiplerle konuşur.
 public sealed record AgentStartRequest(string Mode = "auto");
 public sealed record AgentInput(string Message, string Language, string Period = "auto");
 public sealed record DraftIntentLine(string Product, int? Quantity);
@@ -25,6 +27,7 @@ public sealed record AgentRunSummary(Guid Id, string Mode, string Outcome, strin
 public sealed record AgentProviderStatus(bool Enabled, bool Configured, string Provider, string Model, bool IsMock, string Health, int ContextWindow,
     int MaxSteps = 5, int MaxTools = 6, int MaxModelCalls = 3, int MaxContextCharacters = 28000);
 
+// Bir çalıştırmanın sınırı: en fazla kaç adım, araç ve model çağrısı yapılabilir. Aşılırsa istek reddedilir.
 public sealed class AgentBudget(int maxSteps = 5, int maxTools = 6, int maxModels = 3)
 {
     public int Steps { get; private set; }
@@ -34,6 +37,8 @@ public sealed class AgentBudget(int maxSteps = 5, int maxTools = 6, int maxModel
     public void Tool() { if (++Tools > maxTools) throw new BusinessException("aiAgentLimit", 400); }
     public void Model() { if (++Models > maxModels) throw new BusinessException("aiAgentLimit", 400); }
 }
+// Model çağırmadan karar verilebilen durumlar: geçerli mod ve dönem değerleri, basit niyet tespiti, tarih
+// aralığı.
 public static class AgentRouting
 {
     public static bool Mode(string value) => value is "auto" or "inventory" or "sales" or "order" or "collaboration" or "procurement" or "knowledge" or "inventoryknowledge";
@@ -61,6 +66,7 @@ public static class AgentRouting
         if(s.Contains("this month")||s.Contains("bu ay"))return "thismonth";
         return s.Contains("30") ? "last30days" : "last3months";
     }
+    // Dönem adını (son 30 gün, bu ay gibi) başlangıç ve bitiş zamanına çevirir.
     public static AgentWindow Window(string period, DateTimeOffset now) {
         var end=now.ToUniversalTime(); var month=new DateTimeOffset(end.Year,end.Month,1,0,0,0,TimeSpan.Zero);
         return period switch {
@@ -68,6 +74,7 @@ public static class AgentRouting
             "thismonth"=>new(month,end), "previousmonth"=>new(month.AddMonths(-1),month), _=>throw new BusinessException("aiInvalidRequest") };
     }
 }
+// Agent'ların kullanmasına izin verilen araç adları.
 public static class AgentTools
 {
     public const string Inventory="analyze_replenishment";

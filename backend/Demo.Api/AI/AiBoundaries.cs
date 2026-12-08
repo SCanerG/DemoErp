@@ -1,15 +1,19 @@
+// Modelin çevresindeki güvenlik sınırları: izinli araçlar, çıktı doğrulama, gizli bilgi süzme, yeniden deneme.
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Demo.Api.Errors;
 
 namespace Demo.Api.AI;
+// Bir araç yalnızca okuyorsa doğrudan çalışır; yazma gerektiriyorsa insan onayı ister.
 public enum AiToolAccess { ReadOnly, RequiresHumanApproval }
+// Salt okunur olmayan hiçbir aracın model tarafından çalıştırılmasına izin vermez.
 public sealed class AiExecutionPolicy
 {
     // Even a future approval token cannot enable a write tool in this read-only release.
     public void Demand(AiToolDefinition tool)
     { if (tool.Access != AiToolAccess.ReadOnly) throw new BusinessException("aiReadOnly", 403); }
 }
+// Model cevabının biçimini, dilini ve uzunluğunu denetler.
 public static partial class AiOutputValidator
 {
     public const string Schema = """{"type":"object","properties":{"answer":{"type":"string"},"language":{"type":"string","enum":["en","tr"]}},"required":["answer","language"],"additionalProperties":false}""";
@@ -28,6 +32,7 @@ public static partial class AiOutputValidator
         catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException or KeyNotFoundException)
         { throw new BusinessException("aiInvalidResponse", 502); }
     }
+    // Anahtar veya parola benzeri içerik taşıyan metinleri yakalar.
     public static bool ContainsSecret(string value, string configuredKey) =>
         (!string.IsNullOrEmpty(configuredKey) && value.Contains(configuredKey, StringComparison.Ordinal)) || SecretPattern().IsMatch(value);
     [GeneratedRegex(@"(?i)(?:\bsk-[a-z0-9_\-]{16,}|\bBearer\s+[a-z0-9_.\-]{16,}|\bPassword\s*=\s*[^;\s]{4,})", RegexOptions.CultureInvariant)]
@@ -42,6 +47,7 @@ public static partial class AiOutputValidator
         if (string.IsNullOrWhiteSpace(turn.Answer) || turn.Answer.Length > 8000 || turn.Language != language || ContainsSecret(turn.Answer, key))
             throw new BusinessException("aiInvalidResponse", 502);
     }
+    // Rapor sonucunu modele gönderilecek güvenli biçime çevirir.
     public static string ToolPayload(AiToolResult result, AiToolDefinition tool, string key)
     {
         var validType = tool.Name switch {
@@ -52,9 +58,11 @@ public static partial class AiOutputValidator
             "get_low_stock_products" or "get_out_of_stock_products" => result.Data is List<AiStock>,
             "get_inventory_overview" => result.Data is AiInventoryOverview,
             "get_pending_orders" => result.Data is AiPendingOrders,
+            "get_open_orders_by_destination" => result.Data is AiDestinationOrders,
             "get_stock_risk" => result.Data is List<AiStockRisk>, _ => false };
         if (result.Data is System.Collections.ICollection rows && rows.Count > (tool.Name == "get_order_status_summary" ? 4 : 10)) validType = false;
         if (result.Data is AiPendingOrders pending && pending.Orders.Count > 10) validType = false;
+        if (result.Data is AiDestinationOrders shipping && shipping.Orders.Count > 10) validType = false;
         if (!validType || result.Source != tool.Name || result.Currency != "USD") throw new BusinessException("aiToolFailure", 503);
         var payload = JsonSerializer.Serialize(result, AiAssistantService.Json);
         if (payload.Length > 20000 || ContainsSecret(payload, key)) throw new BusinessException("aiToolFailure", 503);
@@ -67,6 +75,7 @@ public sealed class AiProviderException(string code, int status, TimeSpan? retry
     public int? TotalTokens { get; } = totalTokens;
     public string? ValidationFailure { get; } = validationFailure;
 }
+// Model çağrısını sınırlı sayıda yeniden dener.
 public static class AiProviderRunner
 {
     internal static readonly AsyncLocal<int> RetryOrdinal = new();
@@ -83,6 +92,7 @@ public static class AiProviderRunner
         }
     }
 }
+// Geliştirme için sahte model: gerçek bir sağlayıcı olmadan akışı test etmeyi sağlar.
 public sealed class DevelopmentAiModelClient : IAiModelClient
 {
     public Task<AiModelTurn> Complete(IReadOnlyList<AiModelMessage> messages, IReadOnlyList<AiToolDefinition> tools, CancellationToken ct)

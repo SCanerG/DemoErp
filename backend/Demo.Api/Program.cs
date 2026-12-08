@@ -1,3 +1,4 @@
+// Uygulamanın başlangıcı: servis kayıtları, kimlik doğrulama, yapay zekâ sağlayıcı seçimi ve istek hattı.
 using System.Text;
 using System.Threading.RateLimiting;
 using Demo.Api.Contracts;

@@ -1,3 +1,4 @@
+// Ürün listesi.
 import { Can } from '../permissions';
 import { t } from '../i18n';
 import { useState } from 'react';

@@ -1,3 +1,4 @@
+// Doğal dildeki istekten iş akışı taslağı önerir.
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 using Demo.Api.Errors;
@@ -13,6 +14,7 @@ public sealed class WorkflowDrafting(IAiModelClient model,AiAssistantOptions opt
     public static readonly AiToolDefinition Selector=new("suggest_workflow_draft","Propose an inactive workflow using an approved template and bounded settings.",
         """{"type":"object","properties":{"template":{"type":"string","enum":["criticalInventory","overduePurchase","weeklySales","inventoryPolicy"]},"dayOfWeek":{"type":"integer","minimum":0,"maximum":6},"hourUtc":{"type":"integer","minimum":0,"maximum":23},"minuteUtc":{"type":"integer","minimum":0,"maximum":59},"threshold":{"type":"number","minimum":0,"maximum":1000000}},"required":["template","dayOfWeek","hourUtc","minuteUtc","threshold"],"additionalProperties":false}""",
         Services.AccessPolicies.BusinessWrite,"Workflow draft suggestion","/workflows");
+    // Model yalnızca hazır şablonlardan birini ve ayarlarını seçebilir.
     public async Task<object> Draft(WorkflowDraftRequest input,ClaimsPrincipal user,CancellationToken ct)
     {
         await workflows.Check(user,true,ct);

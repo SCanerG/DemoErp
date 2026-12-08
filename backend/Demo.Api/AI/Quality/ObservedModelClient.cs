@@ -1,3 +1,4 @@
+// Model istemcisini sarıp her çağrının süresini ve sonucunu ölçen katman.
 namespace Demo.Api.AI.Quality;
 
 public sealed class ObservedModelClient(IAiModelClient inner, QualityTelemetry telemetry, AiAssistantOptions options) : IAiModelClient

@@ -1,3 +1,4 @@
+// Yerel ses tanımanın süre ve doğruluğunu ölçer.
 // Synthetic round trip: eSpeak NG speaks Turkish sentences, whisper.cpp transcribes them, word error rate is computed.
 // This is not a human speech accuracy test. Usage: node scripts/measure-local-voice.mjs <espeak-ng.exe> <whisper-cli.exe> <model.bin>
 import { execFileSync } from 'node:child_process';

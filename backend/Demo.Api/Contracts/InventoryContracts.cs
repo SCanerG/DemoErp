@@ -1,3 +1,4 @@
+// Stok giriş, çıkış, düzeltme istekleri ve cevapları.
 using System.Text.Json.Serialization;
 using Demo.Api.Domain;
 using FluentValidation;

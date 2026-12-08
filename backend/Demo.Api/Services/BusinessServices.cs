@@ -1,3 +1,4 @@
+// Kategori, müşteri ve sipariş iş kuralları (sipariş durumu ve stok etkisi dahil).
 using System.Data;
 using System.Buffers.Binary;
 using System.Linq.Expressions;

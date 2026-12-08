@@ -1,3 +1,4 @@
+// Doğal dildeki sipariş isteğinden taslak hazırlar. Sipariş oluşturmaz; yalnızca önizleme üretir.
 using System.Security.Claims;
 using Demo.Api.Data;
 using Demo.Api.Errors;
@@ -7,12 +8,14 @@ namespace Demo.Api.AI.Agents;
 
 public sealed record DraftProduct(Guid Id,string Name,decimal Price,int Stock);
 public sealed record DraftWarehouse(Guid Id,string Name);
+// Taslak için gereken salt okunur sorgular (müşteri, depo, ürün).
 public interface IOrderDraftReader {
     Task<List<DraftCandidate>> Customers(string name,ClaimsPrincipal user,CancellationToken ct);
     Task<List<DraftProduct>> Products(string name,Guid warehouse,ClaimsPrincipal user,CancellationToken ct);
     Task<DraftWarehouse> Warehouse(ClaimsPrincipal user,CancellationToken ct);
 }
 // Only typed reads are exposed to the draft agent; no SaveChanges, order creation or stock mutation contract.
+// Sorguların veritabanı uygulaması; her sorgudan önce yetki kontrol edilir.
 public sealed class OrderDraftReader(AppDbContext db,AiToolExecutor access):IOrderDraftReader
 {
     public async Task<List<DraftCandidate>> Customers(string name,ClaimsPrincipal user,CancellationToken ct) {
@@ -35,6 +38,7 @@ public sealed class OrderDraftReader(AppDbContext db,AiToolExecutor access):IOrd
 }
 public sealed class IntelligentOrderDraftAgent(IOrderDraftReader reader)
 {
+    // Plandaki adları gerçek kayıtlarla eşleştirir; belirsizlik varsa tahmin etmez, kullanıcıya soru döndürür.
     public async Task<ResolvedOrderDraft> Prepare(AgentPlan plan,ClaimsPrincipal user,CancellationToken ct)
     {
         if(plan.Kind!="order"||plan.Lines.Count>10)throw new BusinessException("aiInvalidResponse",502);

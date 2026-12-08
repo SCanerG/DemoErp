@@ -1,3 +1,4 @@
+// Stok sorgulama ve stok hareketi uç noktaları.
 using System.Security.Claims;
 using Demo.Api.Contracts;
 using Demo.Api.Domain;

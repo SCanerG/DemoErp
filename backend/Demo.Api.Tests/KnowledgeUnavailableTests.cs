@@ -1,3 +1,4 @@
+// Vektör eklentisi olmadan çalışmanın testleri.
 using Demo.Api.AI.Knowledge;
 using Demo.Api.Data;
 using Microsoft.EntityFrameworkCore;

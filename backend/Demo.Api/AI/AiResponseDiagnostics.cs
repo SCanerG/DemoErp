@@ -1,3 +1,4 @@
+// Tek bir istek boyunca model çağrı sayısı, token kullanımı ve doğrulama hatalarını toplar.
 namespace Demo.Api.AI;
 // Request-scoped metadata only. Never retain prompts, report rows, arguments, thinking or model text.
 public sealed class AiResponseDiagnostics

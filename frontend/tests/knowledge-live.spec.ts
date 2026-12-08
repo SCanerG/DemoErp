@@ -1,3 +1,4 @@
+// Belge arama canlı tarayıcı testleri.
 import { test, expect } from '@playwright/test';
 test.use({ trace: 'off', screenshot: 'off' });
 test('Live Knowledge Center uploads, indexes with local embeddings and cites actual document text', async ({ page }) => {

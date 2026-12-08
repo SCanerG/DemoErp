@@ -1,3 +1,4 @@
+// Ollama ile canlı deneme.
 // Explicit opt-in; exercises authenticated DemoERP, never calls Ollama directly.
 import { runLiveSmoke } from './ai-live-smoke.mjs';
 if (process.env.OLLAMA_LIVE_SMOKE !== 'true') {

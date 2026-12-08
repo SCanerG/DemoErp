@@ -1,3 +1,4 @@
+// Tedarikçi, satın alma ve mal kabul iş kuralları.
 using System.Buffers.Binary;
 using System.Linq.Expressions;
 using System.Security.Cryptography;

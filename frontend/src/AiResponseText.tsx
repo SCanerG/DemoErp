@@ -1,3 +1,4 @@
+// Yapay zekâ cevabındaki sınırlı Markdown'ı HTML çalıştırmadan güvenle gösterir.
 import { Fragment, type ReactNode } from 'react';
 // Deliberately small, non-HTML Markdown subset. URLs/images are labels only: never execute HTML or fetch model URLs.
 function inline(text: string): ReactNode[] {

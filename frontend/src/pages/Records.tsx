@@ -1,3 +1,4 @@
+// Kategori ve müşteri için ortak kayıt ekranları.
 import { Can } from '../permissions';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';

@@ -1,3 +1,4 @@
+// Tanıtım sitesi tarayıcı testleri.
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {screens} from '../../src/model';

@@ -1,3 +1,4 @@
+// Yerel araçları (Whisper, Piper, OCR) güvenli biçimde ayrı süreç olarak çalıştırma yardımcıları.
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
@@ -24,6 +25,7 @@ internal static class LocalProcess
 {
     public static bool Exists(string? path) => path is not null && Path.IsPathFullyQualified(path) && File.Exists(path);
 
+    // Komut kabuk üzerinden değil doğrudan çalıştırılır; süre dolarsa süreç sonlandırılır.
     public static async Task Run(string? executable, IReadOnlyList<string> arguments, string? input, CancellationToken ct)
     {
         if (!Exists(executable)) throw new BusinessException("localToolUnavailable", 503);
@@ -55,6 +57,7 @@ internal static class LocalProcess
     }
 }
 
+// Geçici dosya klasörü; iş bitince silinir.
 internal sealed class LocalScratch : IDisposable
 {
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("demoerp-local-");

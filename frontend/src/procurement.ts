@@ -1,3 +1,4 @@
+// Satın alma tipleri.
 import { z } from 'zod';
 export const purchaseStates = ['Draft', 'Submitted', 'PartiallyReceived', 'Received', 'Cancelled'] as const;
 export type PurchaseState = typeof purchaseStates[number];

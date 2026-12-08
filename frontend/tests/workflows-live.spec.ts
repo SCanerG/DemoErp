@@ -1,3 +1,4 @@
+// İş akışı canlı tarayıcı testleri.
 import {test,expect}from'@playwright/test';
 import{workflowConfig,type WorkflowGraph}from'../src/workflows';
 test.use({trace:'off',screenshot:'off'});

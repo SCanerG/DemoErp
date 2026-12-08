@@ -1,3 +1,4 @@
+// Kullanıcı yönetimi istekleri ve doğrulama kuralları.
 using System.Text.Json.Serialization;
 using Demo.Api.Domain;
 using FluentValidation;

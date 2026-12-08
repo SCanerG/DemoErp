@@ -1,3 +1,4 @@
+// Veritabanı bağlamı: tüm tablolar, ilişkiler ve kısıtlar.
 using Demo.Api.Domain;
 using Microsoft.EntityFrameworkCore;
 

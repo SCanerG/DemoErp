@@ -1,3 +1,4 @@
+// Yapay zekâ önerisini onaylama veya iptal etme kartı.
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';

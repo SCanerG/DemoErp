@@ -1,3 +1,4 @@
+// Gösterge paneli ve raporlar.
 import { ManufacturingOverview } from './Production';
 import { ProcurementOverview } from './Procurement';
 import { useState } from 'react';

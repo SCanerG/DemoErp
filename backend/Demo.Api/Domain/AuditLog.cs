@@ -1,3 +1,4 @@
+// Kullanıcı rolleri ve denetim kaydı.
 namespace Demo.Api.Domain;
 
 public enum UserRole { Viewer, Manager, Admin }

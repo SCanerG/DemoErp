@@ -1,3 +1,4 @@
+// Türkçe ve İngilizce dil desteği.
 import { useSyncExternalStore } from 'react';
 import { translations, businessEnglish } from './translations';
 export type Language = 'en' | 'tr';

@@ -1,3 +1,4 @@
+// Stok analizi: hangi ürün ne kadar satıldı, elde ne kaldı, ne kadar takviye önerilir.
 using Demo.Api.Contracts;
 using Demo.Api.Data;
 using Microsoft.EntityFrameworkCore;
@@ -6,6 +7,8 @@ namespace Demo.Api.AI.Agents;
 
 public sealed class InventoryAnalysisAgent(ReportingService reports,AppDbContext db)
 {
+    // Kural: hedef stok, minimum seviyenin üstü veya 14 günlük satış hızından büyük olanıdır. Bu bir satış tahmini
+    // değildir.
     public static ReplenishmentRow Calculate(InventoryReportRow row,long sold,AgentWindow window)
     {
         if(row.QuantityOnHand<0||row.MinimumStockLevel<0||sold<0||window.Start>=window.End)throw new Demo.Api.Errors.BusinessException("aiToolFailure",503);
@@ -17,6 +20,7 @@ public sealed class InventoryAnalysisAgent(ReportingService reports,AppDbContext
         return new(row.Id,row.Product.Length>120?row.Product[..120]:row.Product,row.QuantityOnHand,row.MinimumStockLevel,sold,daily,
             trustedTarget,trustedTarget is int t?Math.Max(0,t-row.QuantityOnHand):null,sufficient?"minimum_plus_one_or_14_day_constant_demand":"insufficient_threshold_and_sales");
     }
+    // Verilen dönem için ürünlerin analiz satırlarını hazırlar.
     public async Task<InventoryAnalysis> Analyze(AgentWindow window,CancellationToken ct,Guid? productId=null,int? workflowThreshold=null)
     {
         var query=db.Inventories.AsNoTracking().Where(i=>i.Product.IsActive&&(productId==null||i.ProductId==productId)

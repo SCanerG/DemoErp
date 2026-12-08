@@ -1,3 +1,4 @@
+// Her yapay zekâ isteğinin denetim kaydı: hangi araç çağrıldı, ne kadar sürdü, nasıl sonuçlandı.
 using Demo.Api.Data;
 using Demo.Api.Errors;
 using Demo.Api.Services;
@@ -6,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Demo.Api.AI;
 // Separate contexts ensure cancelled/failed requests can still finalize metadata, without persisting failed message entities.
+// Soru ve cevap metni değil, yalnızca işlem bilgisi kaydedilir.
 public sealed class AiExecutionJournal(IServiceScopeFactory scopes, ILogger<AiExecutionJournal> logger, AiToolExecutor access)
 {
     public async Task<AiExecutionStatus> Read(Guid id, ClaimsPrincipal principal, CancellationToken ct)
@@ -53,6 +55,7 @@ public sealed class AiExecutionJournal(IServiceScopeFactory scopes, ILogger<AiEx
     }
 }
 
+// Saklama süresi dolan kayıtları arka planda temizleyen hizmet.
 public sealed class AiRetentionWorker(IServiceScopeFactory scopes, ILogger<AiRetentionWorker> logger) : BackgroundService
 {
     public static async Task Purge(AppDbContext db, DateTimeOffset now, CancellationToken ct)

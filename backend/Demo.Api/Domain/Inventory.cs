@@ -1,3 +1,4 @@
+// Stok kaydı ve stok hareketleri.
 namespace Demo.Api.Domain;
 
 public sealed class Inventory

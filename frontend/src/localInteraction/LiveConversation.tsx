@@ -1,3 +1,4 @@
+// Gemini Live ile gerçek zamanlı sesli sohbet. Model araç istediğinde sunucu çalıştırır ve sonucu geri gönderir.
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { LiveServerMessage, Session } from '@google/genai';
@@ -40,6 +41,7 @@ export function LiveConversation() {
   }
   const finishTurn = () => setLines(previous => previous.map(line => line.done ? line : { ...line, done: true }));
 
+  // Oturumu, mikrofonu ve ses çalmayı kapatır.
   function end(message?: string) {
     const current = live.current;
     live.current = {};
@@ -53,6 +55,7 @@ export function LiveConversation() {
     if (phaseRef.current !== 'idle') move('ended');
   }
 
+  // Gemini'den gelen ses, metin ve araç çağrısı mesajlarını işler.
   async function onMessage(message: LiveServerMessage) {
     const current = live.current;
     if (message.toolCall?.functionCalls?.length) {
@@ -83,6 +86,7 @@ export function LiveConversation() {
     if (content.turnComplete) finishTurn();
   }
 
+  // Sunucudan kısa ömürlü anahtar alıp canlı oturumu başlatır.
   async function start() {
     if (phaseRef.current !== 'idle' && phaseRef.current !== 'ended') return;
     setError('');

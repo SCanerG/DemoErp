@@ -1,3 +1,4 @@
+// Belge merkezi tarayıcı testleri.
 import { test, expect, type Page } from '@playwright/test';
 const id = '11111111-1111-1111-1111-111111111121';
 const doc = { id, fileName: 'Manual.md', scope: 'private', version: 1, status: 'indexed', updatedAt: '2026-10-21T00:00:00Z', progress: 100, error: null, chunkCount: 2, canManage: true, embeddingModel: 'nomic-embed-text', dimensions: 768 };

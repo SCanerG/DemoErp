@@ -1,3 +1,4 @@
+// Veritabanı geçişlerinin veri koruduğunun testleri.
 using Demo.Api.Contracts;
 using Demo.Api.Services;
 using System.Security.Cryptography;

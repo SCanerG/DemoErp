@@ -1,3 +1,4 @@
+// İş akışı tasarımcısı tarayıcı testleri.
 import {test,expect,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {workflowConfig,type WorkflowGraph} from '../src/workflows';

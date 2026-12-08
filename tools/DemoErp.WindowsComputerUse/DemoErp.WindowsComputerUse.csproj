@@ -1,3 +1,4 @@
+<!-- Windows masaüstü yardımcı aracının proje dosyası. -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>

@@ -1,3 +1,4 @@
+// Üretim ekranlarının ortak tipleri ve bileşenleri.
 import { BusinessStatus } from './components';
 import { t } from './i18n';
 export interface Bom { id:string; productId:string; productName:string; version:string; name:string; baseQuantity:number; isActive:boolean; activatedAt:string|null; createdAt:string; updatedAt:string|null; createdBy:string; items:{materialProductId:string;materialName:string;quantityRequired:number}[] }

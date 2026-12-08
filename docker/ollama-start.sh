@@ -1,4 +1,5 @@
 #!/bin/sh
+# Ollama kapsayıcısını başlatır ve gerekli modeli hazırlar.
 set -eu
 ollama serve &
 server=$!

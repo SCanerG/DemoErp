@@ -1,3 +1,4 @@
+// Mobil ve klavye kullanımı tarayıcı testleri.
 import { test, expect } from '@playwright/test';
 
 const product = { id: '00000000-0000-0000-0000-000000000123', name: 'Studio notebook',

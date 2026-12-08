@@ -1,6 +1,8 @@
+// Model kullanılamadığında agent cevabını doğrulanmış verilerden sunucunun kendisi yazar.
 namespace Demo.Api.AI.Agents;
 public static class AgentFallback
 {
+    // Elde ne varsa (stok analizi, satış analizi, sipariş taslağı) ondan kısa bir özet üretir.
     public static string Summary(InventoryAnalysis? inventory,SalesAnalysis? sales,ResolvedOrderDraft? draft,string language)
     {
         var tr=language=="tr";var sentences=new List<string>{tr?AiAnswerComposer.TurkishFallback:AiAnswerComposer.EnglishFallback};

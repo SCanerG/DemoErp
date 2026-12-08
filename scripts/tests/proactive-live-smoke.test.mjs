@@ -1,3 +1,4 @@
+// İzleme deneme betiğinin güvenlik testleri.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runProactiveLiveSmoke } from '../proactive-live-smoke.mjs';

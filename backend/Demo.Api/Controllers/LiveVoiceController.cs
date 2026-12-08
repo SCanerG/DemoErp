@@ -1,3 +1,4 @@
+// Gemini Live oturumu açma ve canlı sohbetin araç çağrılarını yürütme.
 using System.Diagnostics;
 using System.Security.Claims;
 using System.Text.Json;

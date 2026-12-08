@@ -1,3 +1,4 @@
+// Soruya en yakın belge parçalarını bulur; yalnızca kullanıcının görebildiği belgelerde arar.
 using System.Diagnostics;
 using System.Security.Claims;
 using Demo.Api.Data;
@@ -20,6 +21,7 @@ public sealed class KnowledgeRetriever(AppDbContext db,KnowledgeOptions options,
         try {var result=await SearchCore(question,document,user,ct);span?.Retrieved(result.Passages.Count);span?.Context(result.Passages.Sum(p=>p.Text.Length));return result;}
         catch(Exception error){span?.Fail(error);throw;}
     }
+    // Soruyu vektöre çevirir, parçaları benzerliğe göre sıralar ve eşik altını eler.
     private async Task<(List<KnowledgePassage> Passages,EmbeddingBatch Identity,long LatencyMs)> SearchCore(string question,Guid? document,ClaimsPrincipal user,CancellationToken ct) {
         options.Check();var owner=await access.Read(user,ct);if(question.Length is <2 or >2000)throw new BusinessException("aiInvalidRequest");
         if(document is Guid id)await access.Get(id,user,false,ct);
@@ -51,6 +53,7 @@ public sealed class KnowledgeRetriever(AppDbContext db,KnowledgeOptions options,
         }
         await Recheck(result,user,ct);return(result,identity,watch.ElapsedMilliseconds);
     }
+    // Cevap dönmeden önce parçalara erişim yetkisini yeniden denetler.
     public async Task Recheck(IReadOnlyList<KnowledgePassage> passages,ClaimsPrincipal user,CancellationToken ct) {
         var owner=await access.Read(user,ct);
         foreach(var p in passages)if(!await (from c in db.Set<KnowledgeChunk>() join d in access.Visible(owner) on c.DocumentId equals d.Id
@@ -58,6 +61,7 @@ public sealed class KnowledgeRetriever(AppDbContext db,KnowledgeOptions options,
     }
 }
 public interface IKnowledgeContextBuilder { string Build(IReadOnlyList<KnowledgePassage> passages); }
+// Bulunan parçaları modele verilecek biçime çevirir.
 public sealed class KnowledgeContextBuilder:IKnowledgeContextBuilder
 {
     public string Build(IReadOnlyList<KnowledgePassage> passages)=>System.Text.Json.JsonSerializer.Serialize(passages.Select((p,i)=>new{source=i+1,text=p.Text}),AiAssistantService.Json);

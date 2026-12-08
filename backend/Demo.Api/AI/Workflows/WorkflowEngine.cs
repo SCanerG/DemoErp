@@ -1,3 +1,4 @@
+// İş akışlarını zamanlayan ve düğüm düğüm yürüten motor.
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -12,6 +13,7 @@ public sealed class WorkflowEngine(AppDbContext db,WorkflowService workflows,IWo
     Quality.QualityTelemetry telemetry,ILogger<WorkflowEngine> logger)
 {
     private const long WorkerLock=11820261021;
+    // Zamanı gelen akışlar için çalıştırma oluşturur.
     public async Task Schedule(CancellationToken ct)
     {
         if(!options.Enabled)return;
@@ -52,6 +54,7 @@ public sealed class WorkflowEngine(AppDbContext db,WorkflowService workflows,IWo
             }
         }
     }
+    // Sıradaki çalıştırmayı yürütür; hata, yeniden deneme ve iptal durumlarını yönetir.
     public async Task<bool> ProcessNext(CancellationToken ct)
     {
         if(!options.Enabled)return false;

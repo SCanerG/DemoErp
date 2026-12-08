@@ -1,3 +1,4 @@
+// İş akışı tasarımcısı uç noktaları.
 using Demo.Api.AI.Agents;
 using Demo.Api.AI.Workflows;
 using Demo.Api.Data;

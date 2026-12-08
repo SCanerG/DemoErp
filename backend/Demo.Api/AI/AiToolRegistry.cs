@@ -1,9 +1,11 @@
+// Modele sunulan rapor araçlarının listesi: ad, açıklama, parametre şeması. Model yalnızca bunları isteyebilir.
 using System.Text.Json;
 using Demo.Api.Errors;
 using Demo.Api.Services;
 
 namespace Demo.Api.AI;
 
+// Yeni bir araç eklemek için buraya tanım, AiToolExecutor içine de sorgusu yazılır.
 public static class AiToolRegistry
 {
     private const string Dates = "\"startDate\":{\"type\":[\"string\",\"null\"],\"description\":\"ISO 8601 with timezone, inclusive. Both dates null means last 30 days.\"},\"endDate\":{\"type\":[\"string\",\"null\"],\"description\":\"ISO 8601 with timezone, exclusive. Maximum 366 days.\"}";
@@ -19,9 +21,13 @@ public static class AiToolRegistry
         Define("get_top_customers", "Pseudonymous customer ranking by completed sales during completion period. No customer names or contact information.", Dates + "," + Limit, "\"startDate\",\"endDate\",\"limit\"", "Top customers", "/reports/customers"),
         Define("get_inventory_overview", "Current total, in-stock, low-stock and zero-stock product counts.", "", "", "Inventory overview", "/reports/inventory"),
         Define("get_pending_orders", "All-time CURRENT pending orders waiting for confirmation: count and bounded oldest orders; no customer information.", Limit, "\"limit\"", "Pending orders", "/orders"),
+        Define("get_open_orders_by_destination", "Open sales orders not yet shipped (pending or confirmed) whose customer delivery address mentions a city or country, for questions such as orders going to America or to Ankara. Returns order numbers, status, dates and totals; no customer names or addresses.",
+            "\"destination\":{\"type\":\"string\",\"minLength\":2,\"maxLength\":60,\"description\":\"City or country as the user said it, for example Amerika, ABD, Germany, Ankara.\"},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":10,\"description\":\"Rows to return; 5 when omitted.\"}", "\"destination\",\"limit\"", "Open orders by destination", "/orders"),
         Define("get_stock_risk", "Current stock, completed quantities, coverage, targetStock and suggestedQuantity for replenishment. Backend policy: target clears minimum or covers 14 days of constant historical demand; excludes zero-demand products. Not a forecast. Use for suggested stock/replenishment requests; never calculate quantities yourself.", Dates + "," + Limit, "\"startDate\",\"endDate\",\"limit\"", "Stock coverage estimate", "/reports/inventory") });
 
+    // Adı bilinmeyen araç isteği hata verir.
     public static AiToolDefinition Find(string name) => All.SingleOrDefault(t => t.Name == name) ?? throw new BusinessException("aiUnknownTool", 400);
+    // Modelin gönderdiği parametreleri katı biçimde denetler: eksik, fazla veya sınır dışı alan kabul edilmez.
     public static AiArguments Validate(AiToolDefinition tool, string arguments)
     {
         if (arguments is null || arguments.Length > 2000) throw new BusinessException("aiInvalidArguments");
@@ -48,11 +54,19 @@ public static class AiToolRegistry
                 end ??= DateTimeOffset.UtcNow; start ??= end.Value.AddDays(-30);
                 if (start >= end || end - start > TimeSpan.FromDays(366) || start.Value.Year < 2000 || end > DateTimeOffset.UtcNow.AddDays(366)) throw new FormatException();
             }
-            return new(start, end, limit, compare);
+            string? destination = null;
+            if (expected.Contains("destination"))
+            {
+                destination = root.GetProperty("destination").GetString()?.Trim();
+                if (destination is not { Length: >= 2 and <= 60 } || !destination.All(c => char.IsLetter(c) || c is ' ' or '-' or '.' or '\''))
+                    throw new FormatException();
+            }
+            return new(start, end, limit, compare, destination);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentException or OverflowException)
         { throw new BusinessException("aiInvalidArguments"); }
     }
+    // Tarihler saat dilimi bilgisiyle gelmelidir; UTC'ye çevrilir.
     private static DateTimeOffset ParseDate(JsonElement value)
     {
         var text = value.GetString() ?? throw new FormatException();
@@ -61,4 +75,4 @@ public static class AiToolRegistry
         return date.ToUniversalTime();
     }
 }
-public sealed record AiArguments(DateTimeOffset? StartDate, DateTimeOffset? EndDate, int Limit, bool ComparePrevious);
+public sealed record AiArguments(DateTimeOffset? StartDate, DateTimeOffset? EndDate, int Limit, bool ComparePrevious, string? Destination = null);

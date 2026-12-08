@@ -1,3 +1,4 @@
+// Kalite deneme betiğinin güvenlik testleri.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runQualityLiveSmoke } from '../ai-quality-live-smoke.mjs';

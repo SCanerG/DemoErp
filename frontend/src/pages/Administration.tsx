@@ -1,3 +1,4 @@
+// Kullanıcı yönetimi ve denetim kayıtları ekranı.
 import { allowed } from '../permissions';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';

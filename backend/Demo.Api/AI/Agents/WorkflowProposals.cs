@@ -1,3 +1,4 @@
+// Yapay zekânın hazırladığı satış ve satın alma önerileri. Hiçbir kayıt insan onayı olmadan oluşturulmaz.
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,6 +11,7 @@ using Demo.Api.Services;
 using Microsoft.EntityFrameworkCore;
 namespace Demo.Api.AI.Agents;
 
+// Onay bekleyen bir önerinin veritabanı kaydı.
 public sealed class AiOrderProposal
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -36,6 +38,7 @@ public sealed record ProposalApproval(Guid IdempotencyKey, string Fingerprint);
 public sealed record PurchasePreparation(List<ProposalView> Proposals, List<string> MissingReferences);
 
 // Only backend-resolved facts enter this store. No client or model payload is accepted as a proposal.
+// Öneri hazırlama, listeleme, iptal ve onaylama işlemleri.
 public sealed class WorkflowProposals(AppDbContext db, AiToolExecutor access, OrderService orders, ProcurementService purchases,
     IServiceScopeFactory scopes, ILogger<WorkflowProposals> logger, Quality.QualityTelemetry? telemetry=null)
 {
@@ -58,6 +61,7 @@ public sealed class WorkflowProposals(AppDbContext db, AiToolExecutor access, Or
     private static Guid Owner(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue("sub")!);
     private static ProposalFacts Facts(AiOrderProposal row) => JsonSerializer.Deserialize<ProposalFacts>(row.Payload, AiAssistantService.Json)!;
     private static ProposalView View(AiOrderProposal p) => new(p.Id,p.ExecutionId,p.Kind,p.State=="pending"&&p.ExpiresAt<=DateTimeOffset.UtcNow?"expired":p.State,p.Fingerprint,p.CreatedAt,p.ExpiresAt,Facts(p),p.ResultId,p.ResultNumber,p.ResultStatus,p.ErrorCategory,p.CompletedAt,p.State=="approved"&&p.ErrorCategory is null);
+    // Öneriyi yalnızca sahibine verir; onay sırasında satırı kilitler.
     private async Task<AiOrderProposal> Own(Guid id, ClaimsPrincipal user, bool locked, CancellationToken ct)
     {
         await access.Recheck(user,AccessPolicies.BusinessRead,ct); var owner=Owner(user);
@@ -66,6 +70,7 @@ public sealed class WorkflowProposals(AppDbContext db, AiToolExecutor access, Or
         if(!await db.Set<AiExecution>().AnyAsync(e=>e.Id==row.ExecutionId&&e.UserId==owner&&e.ExpiresAt>DateTimeOffset.UtcNow,ct))throw new BusinessException("aiProposalNotFound",404);
         return row;
     }
+    // Yeni öneriyi, onaylanırken değişmediğini kanıtlayacak parmak iziyle birlikte kaydeder.
     private async Task<ProposalView> Add(Guid execution,string kind,ProposalFacts facts,ClaimsPrincipal user,CancellationToken ct)
     {
         await access.Recheck(user,AccessPolicies.BusinessRead,ct);
@@ -84,6 +89,7 @@ public sealed class WorkflowProposals(AppDbContext db, AiToolExecutor access, Or
         return await Add(execution,"sales",new(draft.CustomerId.Value,draft.Customer!,draft.WarehouseId,draft.Warehouse,
             draft.Lines.Select(l=>new ProposalLine(l.ProductId,l.Product,l.Quantity,l.UnitPrice,l.AvailableStock)).ToList()),user,ct);
     }
+    // Stok analizindeki ihtiyaçlardan tedarikçi bazında satın alma önerisi hazırlar.
     public async Task<PurchasePreparation> Purchase(Guid execution,InventoryAnalysis inventory,ClaimsPrincipal user,CancellationToken ct)
     {
         await access.Recheck(user,AccessPolicies.BusinessRead,ct);
@@ -116,6 +122,7 @@ public sealed class WorkflowProposals(AppDbContext db, AiToolExecutor access, Or
         if(row.State!="pending")throw new BusinessException("aiProposalConsumed",409);
         row.State="cancelled";row.CompletedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return View(row);
     }
+    // Onay: parmak izi ve tekrar anahtarı kontrol edilir, aynı onay iki kez kayıt oluşturamaz.
     public async Task<ProposalView> Approve(Guid id,ProposalApproval input,ClaimsPrincipal user,CancellationToken ct)
     {
         using var trace=telemetry?.Begin("approval","human-approval");
@@ -134,6 +141,7 @@ public sealed class WorkflowProposals(AppDbContext db, AiToolExecutor access, Or
             throw;
         }
     }
+    // Onaydan önce güncel fiyat, stok ve yetki yeniden denetlenir; değişmişse onay reddedilir.
     private async Task<ProposalView> ApproveCore(Guid id,ProposalApproval input,ClaimsPrincipal user,CancellationToken ct)
     {
         if(input.IdempotencyKey==Guid.Empty||input.Fingerprint?.Length!=64)throw new BusinessException("aiInvalidRequest");
@@ -194,6 +202,7 @@ public sealed class WorkflowProposals(AppDbContext db, AiToolExecutor access, Or
         row.State="approved";row.IdempotencyKey=input.IdempotencyKey;row.CompletedAt=DateTimeOffset.UtcNow;row.ErrorCategory=null;
         await VerifyResult(row,ct);await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return View(row);
     }
+    // Oluşturulan kaydın onaylanan öneriyle uyuştuğunu doğrular.
     private async Task VerifyResult(AiOrderProposal row,CancellationToken ct)
     {
         var facts=Facts(row);var total=facts.Lines.Sum(l=>l.UnitPrice*l.Quantity);

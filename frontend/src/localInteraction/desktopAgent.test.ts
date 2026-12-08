@@ -1,3 +1,4 @@
+// Masaüstü yardımcısının sınır testleri.
 import { describe, expect, it } from 'vitest';
 import { fillOrder, verifyOrder } from './browserOrderProvider';
 import { type ComputerUseProvider, DesktopHarness, desktopTools, type UiNode } from './desktopAgent';

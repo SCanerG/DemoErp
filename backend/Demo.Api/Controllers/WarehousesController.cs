@@ -1,3 +1,4 @@
+// Depo ve stok transferi uç noktaları.
 using Demo.Api.Contracts;
 using Demo.Api.Data;
 using Demo.Api.Domain;

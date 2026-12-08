@@ -1,3 +1,4 @@
+// Ortak veri tipleri.
 export type UserRole = 'Admin' | 'Manager' | 'Viewer';
 export interface User { id: string; name: string; email: string; role: UserRole; isActive: boolean; createdAt: string; updatedAt: string | null }
 export interface AuditLog { id: string; userId: string | null; userName: string; action: string; entityName: string; entityId: string; oldValues: Record<string, unknown> | null; newValues: Record<string, unknown> | null; description: string; createdAt: string; correlationId: string | null }

@@ -1,3 +1,4 @@
+// Satış siparişi uç noktaları.
 using Demo.Api.Contracts;
 using Demo.Api.AI.LocalInteraction;
 using Demo.Api.Errors;

@@ -1,3 +1,4 @@
+// İzleme kurallarının zamanlanması ve çalıştırılması.
 using System.Diagnostics;
 using System.Security.Claims;
 using System.Text.Json;
@@ -13,6 +14,7 @@ public sealed class MonitoringEngine(AppDbContext db, MonitoringOptions options,
     IOperationalNotifications notifications, AiToolExecutor access, ILogger<MonitoringEngine> logger, Quality.QualityTelemetry? telemetry=null)
 {
     public static MonitoringSettings Settings(string json) => JsonSerializer.Deserialize<MonitoringSettings>(json, AiAssistantService.Json)!;
+    // Bir kuralı çalışmak üzere kuyruğa ekler; aynı anahtarla iki kez eklenmez.
     public async Task<Guid> Enqueue(Guid ruleId, Guid key, ClaimsPrincipal? user, CancellationToken ct, string trigger = "manual")
     {
         options.Check();
@@ -40,6 +42,7 @@ public sealed class MonitoringEngine(AppDbContext db, MonitoringOptions options,
         db.Add(run); rule.NextRunAt = now.AddMinutes(settings.IntervalMinutes); rule.LastEventAt = now; rule.NextEventAt = now.AddMinutes(1);
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return run.Id;
     }
+    // Zamanı gelen kuralları kuyruğa alır.
     public async Task Schedule(CancellationToken ct)
     {
         if (!options.Enabled) return;
@@ -69,6 +72,7 @@ public sealed class MonitoringEngine(AppDbContext db, MonitoringOptions options,
         db.Add(new Domain.AuditLog { UserId = owner, UserName = "Authenticated monitor operator", Action = "MonitoringCancel", EntityName = "MonitoringRun", EntityId = id, Description = "Monitoring cancellation requested" });
         await db.SaveChangesAsync(ct);
     }
+    // Sıradaki işi yürütür ve sonucu uyarılara dönüştürür.
     public async Task<bool> ProcessNext(CancellationToken ct)
     {
         if (!options.Enabled) return false;
@@ -129,6 +133,7 @@ public sealed class MonitoringEngine(AppDbContext db, MonitoringOptions options,
 
 public sealed class MonitoringWorker(IServiceScopeFactory scopes, MonitoringOptions options, ILogger<MonitoringWorker> logger) : BackgroundService
 {
+    // Arka plan döngüsü.
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!options.Enabled) return;

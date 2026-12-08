@@ -1,3 +1,4 @@
+// Ürün kataloğu tarayıcı testleri.
 import { promoteRegistered } from './admin-helper';
 import { test, expect } from '@playwright/test';
 

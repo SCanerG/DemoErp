@@ -1,3 +1,4 @@
+// PDF'ten sipariş hazırlama ekranı: önizleme, kullanıcı onayı ve formu doldurma.
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api, errorText } from '../api';

@@ -1,3 +1,4 @@
+# Yerel etkileşim testleri için ek ayarlar.
 # Use with a distinct Compose project. This port is reserved for disposable acceptance tests.
 services:
   postgres:

@@ -1,3 +1,4 @@
+// Yapay zekâ kalite paneli uç noktaları.
 using System.Security.Claims;
 using System.Text.Json;
 using Demo.Api.AI;

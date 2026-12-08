@@ -1,3 +1,4 @@
+// Üretim formlarının doğrulama şemaları.
 import { z } from 'zod';
 const quantity = z.number().int().min(1).max(2147483647);
 export const bomSchema = z.object({ productId: z.string().uuid(), version: z.string().trim().min(1).max(40), name: z.string().trim().min(1).max(150), baseQuantity: quantity,

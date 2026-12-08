@@ -1,3 +1,4 @@
+// Yerel ses (yazıya ve sese çevirme) ile PDF sipariş önizleme uç noktaları.
 using System.Diagnostics;
 using Demo.Api.AI.LocalInteraction;
 using Demo.Api.Errors;

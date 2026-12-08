@@ -1,3 +1,4 @@
+// Agent Center ekranı: çok adımlı yapay zekâ işleri.
 import { useVoice, VoiceControls } from '../localInteraction/VoiceControls';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

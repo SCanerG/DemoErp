@@ -1,3 +1,4 @@
+# Yerel yapay zekâ eki: Ollama, ses araçları ve model ayarları. docker-compose.yml ile birlikte kullanılır.
 # Full local stack: Ollama, Whisper, Turkish speech, OCR and knowledge search, all in Docker.
 # Kept out of docker-compose.yml so the basic setup and CI stay small. The first run downloads several GB.
 #
@@ -54,6 +55,8 @@ services:
       AiAssistant__TimeoutSeconds: ${AI_TIMEOUT_SECONDS:-120}
       OLLAMA_MODEL: qwen3:1.7b
       OLLAMA_CONTEXT_WINDOW: 4096
+      # Optional GPU mode for the Live chat page: the Windows Ollama, reached through Docker Desktop (see docs).
+      OLLAMA_GPU_ENDPOINT: ${OLLAMA_GPU_ENDPOINT:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       LocalInteraction__VoiceEnabled: "true"
       LocalInteraction__TeachingEnabled: "true"

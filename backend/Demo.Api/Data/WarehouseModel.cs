@@ -1,3 +1,4 @@
+// Depo tablolarının eşlemesi.
 using Demo.Api.Domain;
 using Microsoft.EntityFrameworkCore;
 namespace Demo.Api.Data;

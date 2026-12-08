@@ -1,3 +1,4 @@
+// Kalite paneli tarayıcı testleri.
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 const runId = '11700000-0000-0000-0000-000000000001', baselineId = '11700000-0000-0000-0000-000000000002', traceId = '11700000000000000000000000000001';

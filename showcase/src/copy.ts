@@ -1,3 +1,4 @@
+// Sitedeki metinler.
 export const copy = {
 tr:{
 skip:'İçeriğe geç',nav:['İş akışları','Uygulama ekranları','Teknik mimari','Test ve kalite'],menu:'Menü',theme:'Temayı değiştir',back:'SCGENCO’ya dön',badge:'Etkileşimli Proje Tanıtımı',

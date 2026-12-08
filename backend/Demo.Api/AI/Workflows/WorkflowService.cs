@@ -1,3 +1,4 @@
+// İş akışlarını kaydetme, yayınlama, çalıştırma ve onaylama işlemleri.
 using System.Security.Claims;
 using Demo.Api.AI.Agents;
 using Demo.Api.Data;
@@ -25,6 +26,7 @@ public sealed class WorkflowService(AppDbContext db, AiToolExecutor access, Work
         if(string.IsNullOrWhiteSpace(input.Name)||input.Name.Length>100||input.Description is null||input.Description.Length>500||input.Graph is null||input.Graph.SchemaVersion!=1||input.Graph.Policy is null||input.Graph.Nodes is null||input.Graph.Edges is null||input.Graph.Nodes.Count>25||input.Graph.Edges.Count>40
             ||input.Graph.Nodes.Any(n=>n is null||n.Config is null||!WorkflowRegistry.All.Any(t=>t.Type==n.Type))||WorkflowModel.Write(input.Graph).Length>60000)throw new BusinessException("workflowInvalidGraph");
     }
+    // Taslağı kaydeder; sürüm numarası uyuşmazsa başkasının değişikliğinin üzerine yazmaz.
     public async Task<WorkflowDefinition> Save(Guid? id, WorkflowSave input, ClaimsPrincipal user, CancellationToken ct)
     {
         await Check(user,true,ct);Draft(input);var owner=Owner(user);await using var tx=await db.Database.BeginTransactionAsync(ct);
@@ -36,6 +38,7 @@ public sealed class WorkflowService(AppDbContext db, AiToolExecutor access, Work
         row.Name=input.Name.Trim();row.Description=input.Description.Trim();row.Draft=WorkflowModel.Write(input.Graph);row.UpdatedAt=DateTimeOffset.UtcNow;
         await Check(user,true,ct);await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return row;
     }
+    // Taslağı değiştirilemez bir sürüm olarak yayınlar.
     public async Task<WorkflowDefinition> Publish(Guid id,WorkflowCommand input,ClaimsPrincipal user,CancellationToken ct)
     {
         await using var tx=await db.Database.BeginTransactionAsync(ct);var row=await Own(id,user,true,ct);Revision(row,input.Revision);
@@ -61,6 +64,7 @@ public sealed class WorkflowService(AppDbContext db, AiToolExecutor access, Work
         db.Add(Audit(row.OwnerId,id,archive?"WorkflowArchive":row.Enabled?"WorkflowEnable":"WorkflowDisable"));await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return row;
     }
     public async Task<WorkflowVersion> Published(WorkflowDefinition row,CancellationToken ct) => await db.Set<WorkflowVersion>().AsNoTracking().SingleOrDefaultAsync(v=>v.WorkflowId==row.Id&&v.Number==row.PublishedVersion,ct)??throw new BusinessException("workflowNotPublished",409);
+    // Çalıştırma isteğini kuyruğa ekler; aynı anahtar iki kez çalıştırmaz.
     public async Task<WorkflowRun> Enqueue(Guid id,WorkflowRunRequest input,ClaimsPrincipal user,CancellationToken ct,string mode="manual")
     {
         if(!options.Enabled)throw new BusinessException("workflowDisabled",503);if(input.IdempotencyKey==Guid.Empty)throw new BusinessException("workflowInvalidGraph");
@@ -90,6 +94,7 @@ public sealed class WorkflowService(AppDbContext db, AiToolExecutor access, Work
         if(ids.Length>0){await using var scope=scopes.CreateAsyncScope();var approvals=scope.ServiceProvider.GetRequiredService<WorkflowProposals>();foreach(var proposal in await db.Set<AiOrderProposal>().AsNoTracking().Where(p=>ids.Contains(p.Id)&&p.UserId==run.OwnerId&&p.State=="pending").Select(p=>p.Id).ToArrayAsync(ct))await approvals.Cancel(proposal,user,ct);}
         run.State="cancelled";run.EndedAt=DateTimeOffset.UtcNow;run.Error="workflowCancelled";db.Add(Audit(run.OwnerId,run.Id,"WorkflowCancel"));await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
     }
+    // Akışın ürettiği öneriyi onaylar.
     public async Task<ProposalView> Approve(Guid id,ProposalApproval input,ClaimsPrincipal user,CancellationToken ct)
     {
         // Hold the workflow row against concurrent cancellation; the existing business approval uses its own context/transaction.

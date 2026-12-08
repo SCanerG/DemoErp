@@ -1,3 +1,4 @@
+// Yetki tarayıcı testleri.
 import { test, expect, type Page } from '@playwright/test';
 import { adminSession, createAccount } from './admin-helper';
 import type { Session } from '../src/types';

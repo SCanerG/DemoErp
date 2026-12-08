@@ -1,3 +1,4 @@
+// Yerel ses işleme: Whisper ile konuşmayı yazıya, Piper veya eSpeak ile yazıyı sese çevirir.
 using System.Buffers.Binary;
 using Demo.Api.Errors;
 
@@ -28,6 +29,7 @@ public sealed class LocalSpeech(LocalInteractionOptions options) : ISpeechToText
         LocalProcess.Exists(WindowsShell) && LocalProcess.Exists(WindowsScript);
     bool ITextToSpeechProvider.Ready => PiperReady || WindowsReady || LocalProcess.Exists(options.EspeakExecutable);
 
+    // Konuşmayı yazıya çevirir. "-ng" parametresi nedeniyle her modda yalnızca işlemcide çalışır.
     public async Task<string> Transcribe(byte[] wave, CancellationToken ct)
     {
         ValidateWave(wave);
@@ -48,6 +50,7 @@ public sealed class LocalSpeech(LocalInteractionOptions options) : ISpeechToText
         } finally { gate.Release(); }
     }
 
+    // Metni sese çevirir; kurulu olan ses motorunu kullanır.
     public async Task<byte[]> Synthesize(string text, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 2000) throw new BusinessException("localTranscriptLength");
@@ -70,6 +73,7 @@ public sealed class LocalSpeech(LocalInteractionOptions options) : ISpeechToText
         } finally { gate.Release(); }
     }
 
+    // Gelen ses dosyasının 16 kHz, tek kanal, 16 bit WAV olduğunu denetler.
     internal static void ValidateWave(ReadOnlySpan<byte> wave)
     {
         if (wave.Length is < 3244 or > 960044 || !wave[..4].SequenceEqual("RIFF"u8) ||

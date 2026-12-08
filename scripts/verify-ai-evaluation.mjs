@@ -1,3 +1,4 @@
+// Yapay zekâ değerlendirme raporunu doğrular ve gerilemeyi yakalar.
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

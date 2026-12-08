@@ -1,3 +1,4 @@
+// Yükleme ve hata durumları tarayıcı testleri.
 import { test, expect } from '@playwright/test';
 
 // These tests isolate session/storage and catalog UI; analytics requests are intentionally unavailable.

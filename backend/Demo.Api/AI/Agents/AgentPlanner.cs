@@ -1,3 +1,4 @@
+// Modelden gelen plan cevabını katı biçimde doğrulayıp AgentPlan tipine çevirir.
 using System.Text.Json;
 using Demo.Api.Errors;
 namespace Demo.Api.AI.Agents;
@@ -11,11 +12,13 @@ public static class AgentPlanner
         Description="Extract the requested ORDER DRAFT only, or request clarification. Copy customer and product names from the user. No sales/inventory analysis, IDs, prices, SQL or writes.",
         Schema=RouteTool.Schema.Replace("[\"inventory\",\"sales\",\"order\",\"collaboration\",\"clarification\"]","[\"order\",\"clarification\"]",StringComparison.Ordinal)
     };
+    // JSON nesnesinde yalnızca beklenen alanların bulunduğunu denetler.
     private static void Shape(JsonElement value,params string[] keys) {
         if(value.ValueKind!=JsonValueKind.Object)throw new FormatException();
         var names=value.EnumerateObject().Select(p=>p.Name).ToArray();
         if(names.Length!=keys.Length || !names.ToHashSet().SetEquals(keys))throw new FormatException();
     }
+    // Model çıktısına güvenilmez: şekli veya değerleri uymayan plan reddedilir.
     public static AgentPlan Parse(AiModelTurn turn,string mode)
     {
         try {

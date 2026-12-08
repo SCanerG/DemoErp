@@ -1,3 +1,4 @@
+// Agent Center'ın yöneticisi: isteği planlar, uygun alt agent'ları sırayla çalıştırır ve sonucu birleştirir.
 using System.Diagnostics;
 using System.Security.Claims;
 using System.Text.Json;
@@ -5,13 +6,16 @@ using Demo.Api.Errors;
 using Demo.Api.Services;
 namespace Demo.Api.AI.Agents;
 
+// Her adım sınırlandırılır (AgentBudget), kayıt altına alınır ve kullanıcının yetkisi yeniden doğrulanır.
 public sealed class AgentOrchestrator(AiAssistantOptions options,IAiModelClient model,AiToolExecutor access,AiRequestQuota quota,
     AiExecutionJournal journal,AgentRunStore store,InventoryAnalysisAgent inventory,SalesAnalysisAgent sales,IntelligentOrderDraftAgent orders,WorkflowProposals proposals,AiResponseDiagnostics diagnostics,Knowledge.KnowledgeAgent knowledge,ILogger<AgentOrchestrator> logger,Quality.QualityTelemetry? telemetry=null)
 {
+    // Yapay zekâ kapalı veya ayarsızsa işlemi baştan reddeder.
     private void Available() {
         if(!options.Enabled)throw new BusinessException("aiDisabled",503);
         if(!options.Configured)throw new BusinessException("aiNotConfigured",503);
     }
+    // Yeni bir çalıştırma kaydı açar ve kimliğini döndürür; asıl iş Execute içinde yapılır.
     public async Task<Guid> Start(AgentStartRequest request,ClaimsPrincipal user,string correlation,CancellationToken ct)
     {
         Available();if(!AgentRouting.Mode(request.Mode))throw new BusinessException("aiInvalidRequest");
@@ -19,6 +23,7 @@ public sealed class AgentOrchestrator(AiAssistantOptions options,IAiModelClient 
         var run=await journal.Begin(Guid.Parse(user.FindFirstValue("sub")!),null,options,correlation,ct);
         await store.Attach(run,request.Mode,ct);return run;
     }
+    // Çalıştırmayı yürütür: niyet ve plan, ilgili analizler, gerekiyorsa taslak ve onaya sunulacak öneriler.
     public async Task<AgentResult> Execute(Guid id,AgentInput input,ClaimsPrincipal user,CancellationToken ct)
     {
         using var trace=telemetry?.Begin("orchestration","coordinator",id);

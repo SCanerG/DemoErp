@@ -1,3 +1,4 @@
+// Sipariş PDF'inden metin okur; taranmış sayfalarda OCR kullanır.
 using System.Diagnostics;
 using Demo.Api.AI.Knowledge;
 using Demo.Api.Errors;
@@ -7,6 +8,7 @@ namespace Demo.Api.AI.LocalInteraction;
 
 public sealed class LocalOrderPdf(IDocumentExtractor extractor, LocalInteractionOptions options)
 {
+    // Önce PDF'in kendi metni denenir, yoksa görüntüden okunur.
     public async Task<(string Text, long OcrMilliseconds)> Read(byte[] bytes, CancellationToken ct)
     {
         IReadOnlyList<ExtractedSection> pages;

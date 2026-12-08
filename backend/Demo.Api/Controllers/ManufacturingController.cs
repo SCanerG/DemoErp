@@ -1,3 +1,4 @@
+// Ürün ağacı ve üretim emri uç noktaları.
 using Demo.Api.Contracts;
 using Demo.Api.Data;
 using Microsoft.EntityFrameworkCore;

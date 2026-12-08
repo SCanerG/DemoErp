@@ -1,3 +1,4 @@
+# İş akışlarını yerelde açan ek.
 # Start only postgres with this override; run the API/frontend natively.
 # Use a new Compose project name to preserve existing databases and volumes.
 services:

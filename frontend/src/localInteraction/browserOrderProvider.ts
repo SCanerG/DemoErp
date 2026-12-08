@@ -1,3 +1,4 @@
+// Masaüstü yardımcısının tarayıcıdaki form öğelerine erişim uygulaması ve kayıt sonrası doğrulama.
 import { createContext } from 'react';
 import { controls, type ComputerUseProvider, DesktopHarness, type Target } from './desktopAgent';
 import { defaultSteps, type Teaching, validateTeaching } from './teaching';

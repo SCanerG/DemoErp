@@ -1,3 +1,4 @@
+// Belge vektörü üretiminin testleri.
 using System.Net;
 using System.Text;
 using Demo.Api.AI.Knowledge;

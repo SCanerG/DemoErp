@@ -1,3 +1,4 @@
+// Ürün işlemleri.
 using System.Linq.Expressions;
 using Demo.Api.Contracts;
 using Demo.Api.Data;

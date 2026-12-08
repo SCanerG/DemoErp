@@ -1,3 +1,4 @@
+// Kalite ölçümlerinin canlı denemesi.
 import { pathToFileURL } from 'node:url';
 import { runRagLiveSmoke } from './ai-rag-live-smoke.mjs';
 export async function runQualityLiveSmoke(env = process.env, write = console.log) {

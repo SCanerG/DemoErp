@@ -1,3 +1,4 @@
+// Satış, stok ve sipariş rapor sorguları. Yapay zekâ araçları da verisini buradan alır.
 using Demo.Api.Contracts;
 using Demo.Api.Data;
 using Demo.Api.Domain;
@@ -173,6 +174,29 @@ public sealed class ReportingService(AppDbContext db)
         var rows = await pending.OrderBy(o => o.OrderDate).ThenBy(o => o.Id).Take(limit)
             .Select(o => new PendingOrderRow(o.OrderNumber, o.OrderDate, o.TotalAmount)).ToListAsync(ct);
         return new(count, rows);
+    }
+    // Countries are free text in customer addresses; common Turkish and English names of the same place all match.
+    private static readonly string[][] Places = [
+        ["amerika", "abd", "usa", "united states", "amerika birleşik devletleri", "u.s.a"], ["almanya", "germany", "deutschland"],
+        ["ingiltere", "birleşik krallık", "united kingdom", "england", "uk"], ["fransa", "france"], ["hollanda", "netherlands"],
+        ["italya", "italy"], ["ispanya", "spain"], ["türkiye", "turkey", "türkiye cumhuriyeti"]];
+    public static string[] DestinationTerms(string destination)
+    {
+        // "Amerika'ya", "ABD'deki": the Turkish case suffix after an apostrophe is not part of the place name.
+        var key = destination.Trim().Split('\'', '’')[0].Trim().ToLower(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
+        return Places.FirstOrDefault(names => names.Contains(key)) ?? [key];
+    }
+    public async Task<DestinationOrderOverview> OpenOrdersByDestination(string destination, int limit, CancellationToken ct)
+    {
+        if (limit is < 1 or > 10 || destination.Length is < 2 or > 60) throw new BusinessException("invalidReportFilters");
+        var patterns = DestinationTerms(destination).Select(term => "%" + term.Replace("\\", "").Replace("%", "").Replace("_", "") + "%").ToList();
+        var open = db.Orders.AsNoTracking().Where(o => (o.Status == OrderStatus.Pending || o.Status == OrderStatus.Confirmed)
+            && patterns.Any(pattern => EF.Functions.ILike(o.Customer.Address, pattern)));
+        var count = await open.CountAsync(ct);
+        var total = count == 0 ? 0 : await open.SumAsync(o => o.TotalAmount, ct);
+        var rows = await open.OrderBy(o => o.OrderDate).ThenBy(o => o.Id).Take(limit)
+            .Select(o => new DestinationOrderRow(o.OrderNumber, o.Status, o.OrderDate, o.TotalAmount)).ToListAsync(ct);
+        return new(count, total, rows);
     }
     public async Task<List<StockCoverageRow>> StockCoverage(ReportFilter filter, int limit, CancellationToken ct)
     {

@@ -1,3 +1,4 @@
+// "Hatırla" seçeneği açıkken sohbet geçmişinin saklanması.
 using System.Security.Claims;
 using System.Text.Json;
 using Demo.Api.Data;
@@ -10,6 +11,7 @@ public sealed record AiConversationSummary(Guid Id, DateTimeOffset CreatedAt, Da
 public sealed record AiHistoryMessage(string Role, string Content, string Language, List<AiSource> Sources, DateTimeOffset CreatedAt, bool IsMock, string ResponseKind = "model");
 public sealed record AiConversationHistory(Guid Id, DateTimeOffset ExpiresAt, List<AiHistoryMessage> Messages);
 
+// Geçmiş yalnızca sahibine açıktır ve süresi dolunca silinir.
 public sealed class AiConversationStore(AppDbContext db, AiToolExecutor access, AiAssistantOptions options)
 {
     private static Guid Owner(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue("sub")!);
@@ -48,6 +50,7 @@ public sealed class AiConversationStore(AppDbContext db, AiToolExecutor access, 
         await Owned(id, user, ct);
         await db.Set<AiConversation>().Where(c => c.Id == id && c.UserId == Owner(user)).ExecuteDeleteAsync(ct);
     }
+    // Soru ve cevabı birlikte ekler; aynı sohbete eşzamanlı yazma engellenir.
     public async Task Append(AiConversation conversation, string question, AiChatResponse response, ClaimsPrincipal user, CancellationToken ct)
     {
         await access.Recheck(user, AccessPolicies.BusinessRead, ct);

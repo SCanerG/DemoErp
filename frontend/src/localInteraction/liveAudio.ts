@@ -1,5 +1,7 @@
+// Canlı sohbetin ham ses işlemleri: kodlama, örnekleme hızı dönüştürme ve kesintisiz çalma.
 // Audio helpers for the Gemini Live conversation: 16 kHz PCM up, 24 kHz PCM down, both 16-bit little-endian.
 
+// Ses örneklerini ağ üzerinden göndermek için metne (base64) çevirir.
 export function pcmToBase64(samples: Int16Array) {
   const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
   let binary = '';
@@ -17,6 +19,7 @@ export function base64ToFloat(data: string) {
 }
 
 /** Linear resampler that keeps state across blocks. Speech only, so no anti-alias filter beyond averaging. */
+// Mikrofonun örnekleme hızını modelin beklediği hıza indirir.
 export class Resampler {
   private rest = new Float32Array(0);
   private position = 0;
@@ -41,6 +44,7 @@ export class Resampler {
 }
 
 // Runs on the audio thread. Sends roughly 100 ms of 16 kHz PCM per message.
+// Mikrofon sesini ayrı ses iş parçacığında toplayan küçük işlemci (metin olarak yüklenir).
 export const captureWorklet = `
 class DemoErpCapture extends AudioWorkletProcessor {
   constructor() { super(); this.rest = new Float32Array(0); this.position = 0; this.ratio = sampleRate / 16000; this.pending = []; }
@@ -65,6 +69,7 @@ registerProcessor('demoerp-capture', DemoErpCapture);
 `;
 
 /** Queues model audio back to back and drops it all at once when the user interrupts. */
+// Gelen ses parçalarını sırayla, boşluksuz çalar.
 export class Player {
   private next = 0;
   private readonly sources = new Set<AudioBufferSourceNode>();

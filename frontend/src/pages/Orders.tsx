@@ -1,3 +1,4 @@
+// Sipariş ekranları.
 import { StatusProgress } from '../StatusProgress';
 import { OrderReview } from '../localInteraction/browserOrderProvider';
 import { useContext, useState } from 'react';

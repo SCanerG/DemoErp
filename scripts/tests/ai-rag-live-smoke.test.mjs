@@ -1,3 +1,4 @@
+// Belge arama deneme betiğinin güvenlik testleri.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runRagLiveSmoke } from '../ai-rag-live-smoke.mjs';

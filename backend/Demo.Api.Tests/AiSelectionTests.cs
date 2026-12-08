@@ -1,3 +1,4 @@
+// Araç seçiminin testleri.
 using System.Net;
 using System.Net.Http.Json;
 using Demo.Api.AI;

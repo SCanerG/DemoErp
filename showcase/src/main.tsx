@@ -1,3 +1,4 @@
+// Tanıtım sitesinin arayüzü.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { copy } from './copy';

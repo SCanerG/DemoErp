@@ -1,3 +1,4 @@
+// Tanıtım ekran görüntüsü tarayıcı testleri.
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';

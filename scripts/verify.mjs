@@ -1,3 +1,4 @@
+// Çalışan sistemi uçtan uca doğrular.
 // Run against a disposable Compose stack. Synthetic audit records are retained.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

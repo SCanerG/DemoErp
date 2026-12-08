@@ -1,3 +1,4 @@
+// Depolar arası stok transferi.
 using Demo.Api.Contracts;
 using Demo.Api.Data;
 using Demo.Api.Domain;

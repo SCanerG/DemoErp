@@ -1,3 +1,4 @@
+// Ürün varlığı.
 namespace Demo.Api.Domain;
 
 public sealed class Product

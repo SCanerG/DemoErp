@@ -1,3 +1,4 @@
+// Görsel iş akışının canlı denemesi.
 import {pathToFileURL} from 'node:url';
 export async function runVisualWorkflowLiveSmoke(env=process.env,write=console.log){
   if(env.VISUAL_WORKFLOW_LIVE_SMOKE!=='true'){write('SKIP: VISUAL_WORKFLOW_LIVE_SMOKE=true required. No network request made.');return{skipped:true};}

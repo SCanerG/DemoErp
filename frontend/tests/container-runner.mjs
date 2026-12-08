@@ -1,3 +1,4 @@
+// Tarayıcı testlerini kapsayıcı içinde çalıştırır.
 // Forward the app's local URLs inside this test container. This keeps the actual
 // frontend bundle and its CORS origin identical to the evaluator's browser.
 import net from 'node:net';

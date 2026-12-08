@@ -1,3 +1,4 @@
+// İş akışının veri tipleri, veritabanı sınıfları ve JSON okuma yazma.
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Demo.Api.Errors;

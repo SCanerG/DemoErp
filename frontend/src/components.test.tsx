@@ -1,3 +1,4 @@
+// Ortak bileşen testleri.
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { BusinessStatus, FieldError, Loading, ErrorNotice } from './components';

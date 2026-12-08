@@ -1,3 +1,4 @@
+// Operasyon merkezi tarayıcı testleri.
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 const id = '11600000-0000-0000-0000-000000000001';

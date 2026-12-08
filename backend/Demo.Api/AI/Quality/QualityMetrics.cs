@@ -1,9 +1,11 @@
+// Ölçüm kayıtlarından gecikme ve başarı istatistikleri hesaplar.
 namespace Demo.Api.AI.Quality;
 
 public sealed record LatencySummary(int Samples, double? AverageMs, double? P50Ms, double? P95Ms, double? P99Ms);
 public static class QualityMetrics
 {
     // Conservative display floors, not guarantees of statistical confidence. No interpolation from tiny samples.
+    // Ortalama ve yüzdelik gecikmeler.
     public static LatencySummary Latency(IEnumerable<double> values)
     {
         var rows = values.Where(v => double.IsFinite(v) && v >= 0).Order().ToArray();

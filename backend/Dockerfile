@@ -1,3 +1,4 @@
+# API'nin üretim imajı.
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY Demo.Api/Demo.Api.csproj Demo.Api/

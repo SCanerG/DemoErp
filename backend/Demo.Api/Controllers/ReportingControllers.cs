@@ -1,3 +1,4 @@
+// Gösterge paneli ve rapor uç noktaları.
 using System.Globalization;
 using System.Text;
 using Demo.Api.Contracts;

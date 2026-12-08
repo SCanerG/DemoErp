@@ -1,3 +1,4 @@
+// Depo ve depolar arası transfer veri tipleri.
 using Demo.Api.Domain;
 using Demo.Api.Errors;
 using FluentValidation;

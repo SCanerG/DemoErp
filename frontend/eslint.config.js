@@ -1,3 +1,4 @@
+// Kod stili denetimi ayarı.
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 

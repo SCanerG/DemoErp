@@ -1,3 +1,4 @@
+// Operasyon uyarıları: oluşturma, listeleme, durum değiştirme ve geçmiş.
 using System.Security.Claims;
 using System.Text.Json;
 using Demo.Api.Data;
@@ -36,6 +37,7 @@ public sealed class OperationalAlerts(AppDbContext db, AiToolExecutor access) : 
     }
     public void History(OperationalAlert alert, string action, Guid? actor = null)
         => db.Add(new AlertHistory { AlertId = alert.Id, Action = action, ActorId = actor, Identity = actor is null ? MonitoringScope.Identity : "authenticated-user" });
+    // Analiz bulgularından uyarı üretir; aynı bulgu için tekrar tekrar uyarı açmaz.
     public async Task Publish(Guid rule, Guid run, MonitoringAnalysis result, MonitoringSettings settings, CancellationToken ct)
     {
         if (result.Findings.Count > 250 || result.Findings.Select(f => f.Key).Distinct().Count() != result.Findings.Count) throw new BusinessException("monitoringInvalidFinding", 503);

@@ -1,3 +1,4 @@
+// Kullanıcı yönetimi ve ilk yöneticinin oluşturulması.
 using System.Linq.Expressions;
 using System.Security.Claims;
 using Demo.Api.Contracts;

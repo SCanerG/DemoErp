@@ -1,3 +1,4 @@
+// İzleme ayarları, kurallar, çalıştırmalar, uyarılar ve veritabanı eşlemesi.
 using Demo.Api.Domain;
 using Demo.Api.Errors;
 using Microsoft.EntityFrameworkCore;

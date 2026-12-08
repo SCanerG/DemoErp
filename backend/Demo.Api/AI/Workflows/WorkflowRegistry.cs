@@ -1,3 +1,4 @@
+// İzinli düğüm türleri, hazır şablonlar ve akış şemasının doğrulanması.
 using System.Text.RegularExpressions;
 using Demo.Api.Errors;
 
@@ -16,6 +17,7 @@ public static partial class WorkflowRegistry
     [GeneratedRegex("^[a-zA-Z][a-zA-Z0-9_-]{0,39}$")] private static partial Regex Identifier();
     public static bool Pure(string type) => All.Single(t => t.Type == type).Pure && type is not "agent.order";
     public static bool Branch(string type) => All.Single(t => t.Type == type).Category == "condition";
+    // Döngü, kopuk düğüm veya sınır aşımı içeren akışı reddeder.
     public static List<WorkflowNode> Validate(WorkflowGraph graph)
     {
         void Reject([System.Diagnostics.CodeAnalysis.DoesNotReturnIf(true)] bool bad) { if (bad) throw new BusinessException("workflowInvalidGraph"); }
@@ -57,6 +59,7 @@ public static partial class WorkflowRegistry
         while (ready.TryDequeue(out var id)) { result.Add(nodes[id]); foreach (var e in graph.Edges.Where(e => e.Source == id)) if (--degree[e.Target] == 0) ready.Enqueue(e.Target); }
         Reject(result.Count != graph.Nodes.Count || !graph.Nodes.Any(n => n.Type == "control.end")); return result;
     }
+    // Haftalık zamanlamada bir sonraki çalışma anını hesaplar.
     public static DateTimeOffset NextWeekly(WorkflowConfig c, DateTimeOffset after)
     {
         var utc = after.ToUniversalTime(); var next = new DateTimeOffset(utc.Year, utc.Month, utc.Day,c.HourUtc,c.MinuteUtc,0,TimeSpan.Zero);

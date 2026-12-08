@@ -1,3 +1,4 @@
+/* Genel stiller. */
 @import "tailwindcss";
 
 @theme { --font-sans: "Segoe UI", "Helvetica Neue", Arial, sans-serif; }

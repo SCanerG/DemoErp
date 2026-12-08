@@ -1,3 +1,4 @@
+// Yüklenen belgeden metni çıkarır ve aranabilir küçük parçalara böler.
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -12,6 +13,7 @@ public interface IDocumentExtractor { List<ExtractedSection> Extract(byte[] data
 public interface IKnowledgeChunker { List<TextChunk> Split(List<ExtractedSection> sections); }
 public sealed class DocumentExtractor(KnowledgeOptions options):IDocumentExtractor
 {
+    // Dosya türüne göre metni sayfa veya bölüm bilgisiyle çıkarır; boyut sınırlarını uygular.
     public List<ExtractedSection> Extract(byte[] data,string filename,CancellationToken ct,bool retainPdfLines=false) {
         if(data.Length==0||data.Length>options.MaxFileBytes)throw new BusinessException("knowledgeFileSize",400);
         var extension=Path.GetExtension(filename).ToLowerInvariant();var result=new List<ExtractedSection>();
@@ -68,6 +70,7 @@ public sealed class DocumentExtractor(KnowledgeOptions options):IDocumentExtract
 }
 public sealed class KnowledgeChunker(KnowledgeOptions options):IKnowledgeChunker
 {
+    // Metni, arama sırasında anlamını koruyacak boyutta parçalara ayırır.
     public List<TextChunk> Split(List<ExtractedSection> sections) {
         var result=new List<TextChunk>();
         foreach(var section in sections) {

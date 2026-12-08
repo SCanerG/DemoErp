@@ -1,9 +1,11 @@
+// Modelin araç seçme aşaması ve model gerektirmeyen iki hazır niyet (bekleyen siparişler, stok özeti).
 using Demo.Api.Errors;
 namespace Demo.Api.AI;
 
 public static class AiToolSelection
 {
     // Only retry incomplete explanatory/protocol output before any tool dispatch. Never repair tool arguments.
+    // Model geçersiz bir araç çağrısı üretirse düzeltmesi için sınırlı sayıda tekrar şans verir.
     public static async Task<AiModelTurn> Complete(Func<IReadOnlyList<AiModelMessage>,Task<AiModelTurn>> generate,
         IReadOnlyList<AiModelMessage> messages,CancellationToken ct,Action<string>? diagnostic=null)
     {
@@ -27,6 +29,7 @@ public static class AiToolSelection
     }
 }
 
+// Cümle kalıbından kesin anlaşılan sorular doğrudan ilgili rapora yönlendirilir.
 public static partial class AiReportIntent
 {
     [System.Text.RegularExpressions.GeneratedRegex(@"^(?:Şu anda onay bekleyen \d+ sipariş var\.|There are currently \d+ orders awaiting confirmation\.)$")]
@@ -37,6 +40,7 @@ public static partial class AiReportIntent
         :$"There are currently {report.TotalPendingOrders} orders awaiting confirmation.";
     // Exact phrases only: ambiguous, date-filtered, compound and write requests still go through the planner.
     private static readonly HashSet<string> PendingQuestions=["kac siparis beklemede","kac siparis bekliyor","bekleyen kac siparis var","kac tane siparis beklemede","kac adet siparis bekliyor","bekleyen siparis sayisi","bekleyen siparisler","bekleyen siparisleri goster","how many orders are pending","how many pending orders are there","show pending orders","pending orders"];
+    // Soru bekleyen siparişlerle ilgiliyse ilgili araç çağrısını döndürür, değilse null.
     public static AiToolCall? Pending(string text)
     {
         if(string.IsNullOrWhiteSpace(text)||text.Length>2000)return null;
@@ -44,6 +48,7 @@ public static partial class AiReportIntent
         return PendingQuestions.Contains(normalized)?new("server_"+Guid.NewGuid().ToString("N"),"get_pending_orders","{\"limit\":5}"):null;
     }
 
+    // Soru genel stok durumu ile ilgiliyse ilgili araç çağrısını döndürür, değilse null.
     public static AiToolCall? InventoryOverview(string text)
     {
         var phrase = text.Trim().TrimEnd('.', '?', '!').ToLower(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
