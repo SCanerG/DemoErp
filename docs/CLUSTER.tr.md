@@ -13,61 +13,44 @@ veritabanındadır. Bilgisayarlar birbirine bağlanmaz; boşalan bilgisayar sır
 Her bilgisayar aynı anda bir soru işler; fazlası sırada bekler. İşlem sırasında bilgisayar aniden
 kapanırsa soru yaklaşık 30 saniye sonra uygun başka bilgisayara geçer.
 
-## 1. Ortak veritabanı (Neon, ücretsiz plan)
+## Otomatik kurulum (Windows)
+
+Yeni bir bilgisayarda PowerShell açın ve tek satırı çalıştırın:
+
+```powershell
+irm https://raw.githubusercontent.com/SCanerG/DemoErp/feature/ai-cluster-queue/scripts/windows/kur.ps1 -OutFile $env:TEMP\demoerp-kur.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\demoerp-kur.ps1
+```
+
+Betik eksik olan WSL, Git, Docker Desktop ve (NVIDIA kartı kullanılacaksa) Ollama ile modelleri kurar,
+projeyi `%USERPROFILE%\source\DemoErp` klasörüne indirir, ayarları sorar ve uygulamayı başlatır.
+.NET, Node.js, PostgreSQL, Whisper ve diğer kütüphaneler Docker içinde kurulduğu için ayrıca kurulmaz
+(kod geliştirmek isterseniz betiğe `-Gelistirme` ekleyin). Program sözleşmelerini kendiniz onaylarsınız.
+WSL ilk kez kurulursa bilgisayarı yeniden başlatıp aynı satırı tekrar çalıştırın.
+
+Docker Desktop kişisel kullanımda ve küçük işletmelerde ücretsizdir; büyük şirketlerde ücretli lisans ister.
+
+Proje klasöründeki dosyalar (çift tıklayın):
+
+| Dosya | İşi |
+| --- | --- |
+| `KUR.bat` | Güncel sürümü çeker, ayarlar ve başlatır. Güncelleme için de kullanılır. |
+| `BASLAT.bat` | Uygulamayı başlatır. |
+| `DURDUR.bat` | Uygulamayı ve tüneli durdurur. Veri silinmez. |
+| `ORTAK-VERITABANI.bat` | Ortak (Neon) veritabanı bağlantısını sorar. Sonra `BASLAT.bat` çalıştırın. |
+| `TUNEL-AC.bat` | Bilgisayarı genel adreste yayınlar. |
+
+## Ortak veritabanı (Neon, ücretsiz plan)
 
 1. <https://neon.com> adresinde hesap açın, PostgreSQL 17 ile bir proje oluşturun. İki bilgisayara yakın bir bölge seçin.
 2. "Connect" ekranında **Connection pooling** seçeneğini kapatın ve **.NET** biçimini seçin.
-3. Bağlantı satırını `.env` dosyasına kendiniz yazın. Kimseyle paylaşmayın.
-
-Ücretsiz planda işlem süresi sınırlıdır ve uygulama açıkken veritabanı uyumaz. Test etmediğiniz zaman uygulamayı durdurun.
-
-Veritabanı boş başlar: yönetici hesabı ve örnek veriler yeniden oluşturulmalıdır.
-
-## 2. `.env` ayarları
-
-Her iki bilgisayarda **aynı** olması gerekenler:
-
-```
-CLUSTER_DB=Host=...;Database=...;Username=...;Password=...;SSL Mode=Require
-JWT_SECRET=en-az-32-karakterlik-ayni-gizli-metin
-VITE_API_BASE_URL=...   # iki bilgisayarda aynı adres
-FRONTEND_ORIGIN=...     # iki bilgisayarda aynı adres
-```
+3. Ev bilgisayarında `ORTAK-VERITABANI.bat` ile bağlantı satırını yapıştırın. Kimseyle paylaşmayın.
+4. İş bilgisayarında aynı satırı ve ev bilgisayarının `.env` dosyasındaki `JWT_SECRET` değerini girin.
 
 `JWT_SECRET` farklı olursa bir bilgisayarda açılan oturum diğerinde geçersiz sayılır.
+Ortak veritabanı boş başlar: yönetici hesabı ve örnek veriler yeniden oluşturulmalıdır.
+Ücretsiz planda işlem süresi sınırlıdır ve uygulama açıkken veritabanı uyumaz; test etmediğiniz zaman durdurun.
 
-Ev bilgisayarı:
-
-```
-CLUSTER_NODE=ev
-CLUSTER_PRIORITY=2
-CLUSTER_THINK=true
-OLLAMA_GPU_ENDPOINT=http://host.docker.internal:11434
-```
-
-İş bilgisayarı:
-
-```
-CLUSTER_NODE=is
-CLUSTER_PRIORITY=1
-CLUSTER_THINK=false
-```
-
-İş bilgisayarında NVIDIA kartı ve Windows Ollama varsa `OLLAMA_GPU_ENDPOINT` satırını ona da ekleyin;
-yoksa eklemeyin, sorular işlemcide cevaplanır.
-
-Yönetici hesabını yalnız ilk açılan bilgisayarda oluşturun (`BOOTSTRAP_ADMIN_*`), sonra kapatın.
-
-## 3. Başlatma ve durdurma
-
-İki bilgisayarda aynı Git sürümü bulunmalıdır.
-
-```powershell
-docker compose -f docker-compose.yml -f docker-compose.local-ai.yml -f docker-compose.cluster.yml up -d --build
-docker compose -f docker-compose.yml -f docker-compose.local-ai.yml -f docker-compose.cluster.yml stop
-```
-
-Docker Desktop Windows açılışında başlayacak şekilde ayarlıysa, durdurmadığınız servisler yeniden başlatmadan sonra kendiliğinden açılır.
+İki bilgisayarda da aynı Git sürümü ve aynı genel adres bulunmalıdır.
 
 ## 4. Test
 
@@ -75,12 +58,12 @@ Docker Desktop Windows açılışında başlayacak şekilde ayarlıysa, durdurma
 2. **İki bilgisayar:** canlı sohbetteki "Bilgisayarlar" kutusunda ikisi de görünmelidir. Hızlı soru `is`, ikinci eşzamanlı soru `ev` etiketiyle cevaplanır.
 3. **Devralma:** soru işlenirken o bilgisayarda Docker'ı kapatın; diğeri soruyu almalıdır.
 
-Aynı web adresinden iki bilgisayara ulaşmak için aynı Cloudflare tünelini ikisinde de çalıştırın.
+Aynı web adresinden iki bilgisayara ulaşmak için ikisinde de `TUNEL-AC.bat` ile aynı Cloudflare tünelini açın.
 Bunu **yalnız ikisi de ortak veritabanına bağlandıktan sonra** yapın; aksi halde ziyaretçiler farklı verilere gider.
 
 ## Üçüncü bilgisayar eklemek
 
-Kod değişmez. Aynı `.env` ortak değerlerini yazın, ona yeni bir `CLUSTER_NODE` adı ve `CLUSTER_PRIORITY` verin.
+Kod değişmez. Otomatik kurulumu çalıştırıp "Başka" seçin, bir ad verin ve ortak veritabanı bilgilerini girin.
 
 ## Bu ilk sürümde olmayanlar
 

@@ -5,8 +5,9 @@
 services:
   backend:
     environment:
-      # Ortak veritabanı bağlantısı. Parola içerir: yalnız .env dosyasına yazın, Git'e eklemeyin.
-      ConnectionStrings__Default: ${CLUSTER_DB:?CLUSTER_DB .env dosyasinda tanimli olmali}
+      # Ortak veritabanı bağlantısı. Parola içerir: yalnız .env dosyasında durur, Git'e eklenmez.
+      # CLUSTER_DB boşsa bu bilgisayardaki veritabanı kullanılır (tek bilgisayarla sıra testi).
+      ConnectionStrings__Default: ${CLUSTER_DB:-Host=postgres;Port=5432;Database=${POSTGRES_DB:-catalog};Username=${POSTGRES_USER:-catalog};Password=${POSTGRES_PASSWORD:-development-only-db-password}}
       Cluster__Enabled: "true"
       Cluster__Node: ${CLUSTER_NODE:?CLUSTER_NODE .env dosyasinda tanimli olmali}
       Cluster__Priority: ${CLUSTER_PRIORITY:-10}
