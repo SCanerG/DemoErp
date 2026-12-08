@@ -23,6 +23,14 @@ public sealed class AiToolExecutor(ReportingService reports, AppDbContext db, IA
         if (!(await authorization.AuthorizeAsync(principal, null, policy)).Succeeded) throw new BusinessException("aiForbidden", 403);
     }
     private static string Name(string value) => value.Length > 120 ? value[..120] : value;
+    // Quantities requested by orders still waiting for confirmation; they have not reduced stock yet.
+    public async Task<Dictionary<string, long>> PendingDemand(ClaimsPrincipal principal, CancellationToken ct)
+    {
+        await Recheck(principal, AccessPolicies.BusinessRead, ct);
+        var rows = await db.Set<Demo.Api.Domain.OrderItem>().AsNoTracking().Where(i => i.Order.Status == Demo.Api.Domain.OrderStatus.Pending)
+            .GroupBy(i => i.Product.Name).Select(g => new { Product = g.Key, Quantity = g.Sum(i => (long)i.Quantity) }).ToListAsync(ct);
+        return rows.GroupBy(r => Name(r.Product)).ToDictionary(g => g.Key, g => g.Sum(r => r.Quantity));
+    }
     public async Task<(AiToolResult Result, AiSource Source)> Execute(AiToolCall call, ClaimsPrincipal principal, CancellationToken ct)
     {
         var name = AiToolRegistry.All.Any(t => t.Name == call.Name) ? call.Name : "unregistered";

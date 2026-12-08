@@ -7,9 +7,13 @@ import { FactsView, type Fact } from './FactsView';
 import { EnergyVad, rootMeanSquare } from './vad';
 import { waveFromRecording } from './VoiceControls';
 
-type Answer = { answer: string; responseKind?: string; compute?: Compute | null; sources: { name: string; label: string; reportPath: string }[]; facts?: Fact[] | null };
+type Answer = { answer: string; responseKind?: string; compute?: Compute | null; sources: { name: string; label: string; reportPath: string; parameters?: Record<string, unknown> }[]; facts?: Fact[] | null };
 type Compute = 'cpu' | 'gpu';
-type Turn = { question: string; answer?: Answer; error?: string; seconds?: number; compute: Compute };
+type Mode = Compute | 'think';
+type Turn = { question: string; answer?: Answer; error?: string; seconds?: number; compute: Mode };
+const callText = (source: Answer['sources'][number]) => `${source.name}(${Object.entries(source.parameters ?? {})
+  .filter(([, value]) => value !== null && value !== false).map(([key, value]) => `${key}: ${String(value).slice(0, key.endsWith('Date') ? 10 : 60)}`).join(', ')})`;
+const modeLabel: Record<Mode, string> = { cpu: 'CPU only', gpu: 'CPU + GPU', think: 'CPU + GPU + Thinking' };
 type Phase = 'idle' | 'listening' | 'transcribing' | 'thinking';
 type Mic = { stream: MediaStream; context: AudioContext; timer: number; recorder?: MediaRecorder; chunks: BlobPart[] };
 
@@ -22,14 +26,14 @@ export function LocalVoiceChat() {
   const [typed, setTyped] = useState('');
   const [error, setError] = useState('');
   const [elapsed, setElapsed] = useState(0);
-  const [compute, setCompute] = useState<Compute>(() => sessionStorage.getItem('demoerp.local-chat.compute') === 'gpu' ? 'gpu' : 'cpu');
-  const computeRef = useRef<Compute>(compute);
-  const choose = (value: Compute) => { computeRef.current = value; sessionStorage.setItem('demoerp.local-chat.compute', value); setCompute(value); };
+  const [compute, setCompute] = useState<Mode>(() => { const saved = sessionStorage.getItem('demoerp.local-chat.compute'); return saved === 'gpu' || saved === 'think' ? saved : 'cpu'; });
+  const computeRef = useRef<Mode>(compute);
+  const choose = (value: Mode) => { computeRef.current = value; sessionStorage.setItem('demoerp.local-chat.compute', value); setCompute(value); };
   // Load the model for the chosen processor in the background, so the first question does not wait for it.
   const gpu = !!ai.data?.gpuInference;
   useEffect(() => {
     if (!ai.data?.available) return;
-    void api('/ai/warm', { method: 'POST', body: JSON.stringify({ compute: gpu ? compute : 'cpu' }) }, 'json', false).catch(() => { });
+    void api('/ai/warm', { method: 'POST', body: JSON.stringify({ compute: gpu && compute !== 'cpu' ? 'gpu' : 'cpu' }) }, 'json', false).catch(() => { });
   }, [ai.data?.available, gpu, compute]);
   const mic = useRef<Mic>(undefined);
   const phaseRef = useRef<Phase>('idle');
@@ -113,7 +117,7 @@ export function LocalVoiceChat() {
     const processor = ai.data?.gpuInference ? computeRef.current : 'cpu';
     setTurns(previous => [...previous.slice(-19), { question, compute: processor }]);
     try {
-      const answer = await api<Answer>('/ai/chat', { method: 'POST', body: JSON.stringify({ message: question, language: 'tr', compute: processor }), signal: controller.signal });
+      const answer = await api<Answer>('/ai/chat', { method: 'POST', body: JSON.stringify({ message: question, language: 'tr', compute: processor === 'cpu' ? 'cpu' : 'gpu', think: processor === 'think' }), signal: controller.signal });
       setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? { ...turn, answer, seconds: Math.round((Date.now() - started) / 1000) } : turn));
     } catch (err) {
       if (!controller.signal.aborted) setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? { ...turn, error: errorText(err) } : turn));
@@ -165,10 +169,10 @@ export function LocalVoiceChat() {
           </svg>
           <span className="text-sm font-semibold">{t(active ? 'Stop listening' : 'Start listening')}</span>
         </button>
-        {ai.data?.gpuInference && <div role="radiogroup" aria-label={t('Processor for the local model')} className="flex gap-2">
-          {(['cpu', 'gpu'] as const).map(value => <button key={value} type="button" role="radio" aria-checked={compute === value} disabled={phase === 'thinking' || phase === 'transcribing'}
+        {ai.data?.gpuInference && <div role="radiogroup" aria-label={t('Processor for the local model')} className="flex flex-wrap justify-center gap-2">
+          {(['cpu', 'gpu', 'think'] as const).map(value => <button key={value} type="button" role="radio" aria-checked={compute === value} disabled={phase === 'thinking' || phase === 'transcribing'}
             onClick={() => choose(value)} className={`rounded-lg border px-3 py-1.5 text-sm ${compute === value ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-200 hover:bg-slate-50'}`}>
-            {t(value === 'gpu' ? 'CPU + GPU' : 'CPU only')}</button>)}
+            {t(modeLabel[value])}</button>)}
         </div>}
         <p role="status" data-local-phase={phase} className="min-h-6 text-base font-medium text-slate-700">
           {label && t(label)}{(phase === 'transcribing' || phase === 'thinking') && ` · ${elapsed} ${t('s')}`}</p>
@@ -178,7 +182,9 @@ export function LocalVoiceChat() {
         {turns.map((turn, index) => <div key={index} className="space-y-2">
           <p className="ml-8 rounded-lg bg-slate-100 p-3" data-local-line="user"><span className="mb-1 block text-xs font-semibold text-slate-500">{t('You')}</span>{turn.question}</p>
           {turn.answer && <div className="mr-8 space-y-3 rounded-lg bg-sky-50 p-3" data-local-line="assistant">
-            <span className="block text-xs font-semibold text-slate-500">{t('Assistant')} · {t((turn.answer.compute ?? turn.compute) === 'gpu' ? 'CPU + GPU' : 'CPU only')}{turn.compute === 'gpu' && turn.answer.compute === 'cpu' && ` (${t('graphics card unavailable')})`}{turn.seconds !== undefined && ` · ${turn.seconds} ${t('s')}`}</span>
+            <span className="block text-xs font-semibold text-slate-500">{t('Assistant')} · {t(modeLabel[turn.answer.compute === 'cpu' ? 'cpu' : turn.compute])}{turn.compute !== 'cpu' && turn.answer.compute === 'cpu' && ` (${t('graphics card unavailable')})`}{turn.seconds !== undefined && ` · ${turn.seconds} ${t('s')}`}</span>
+            {turn.compute === 'think' && <span className="mb-2 block rounded-lg bg-slate-50 p-2 text-xs text-slate-500">{turn.answer.sources.length === 0 ? t('No data was read for this answer.')
+              : <><span className="block font-semibold">{t('Functions called')}</span>{turn.answer.sources.map((source, i) => <code key={i} className="block break-all">{callText(source)}</code>)}</>}</span>}
             <AiResponseText text={turn.answer.answer} />
             {!!turn.answer.facts?.length && <FactsView facts={turn.answer.facts} />}
           </div>}
@@ -201,6 +207,7 @@ export function LocalVoiceChat() {
         <p>{t('Speech recognition and the AI model run on the company server; nothing is sent to the cloud.')}</p>
         <p>{t('Answers are written, with the report figures below them. Figures come only from ERP reports you are allowed to read.')}</p>
         <p>{t('Local models run on the processor, so an answer can take up to a minute.')}</p>
+        {ai.data?.gpuInference && <p>{t('In thinking mode a larger model chooses which reports to read; this can take over a minute.')}</p>}
         {ai.data?.gpuInference && <p>{t('CPU only keeps the model off the graphics card; CPU + GPU uses the graphics card of the host computer. Each answer shows which one was used and how long it took.')}</p>}</section>
     </aside>
   </div>;

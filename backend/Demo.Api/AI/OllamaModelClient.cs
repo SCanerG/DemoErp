@@ -23,6 +23,25 @@ public sealed class OllamaModelClient(AiAssistantOptions settings, HttpClient ht
         var body = new Dictionary<string, object> { ["model"] = settings.Model, ["keep_alive"] = "30m", ["options"] = Options() };
         using var response = await http.PostAsJsonAsync(Endpoint + "/api/generate", body, ct);
     }
+    // One step of the Live chat reasoning agent: the model either asks for reports or answers. The caller runs the tools.
+    public async Task<(JsonElement Message, int Tokens)> Think(string model, IReadOnlyList<object> messages, IReadOnlyList<AiToolDefinition> tools, CancellationToken ct)
+    {
+        if (!settings.Configured || settings.Provider != "Ollama") throw new BusinessException("aiNotConfigured", 503);
+        using var lease = await (gate ?? Knowledge.LocalModelGate.Shared).Enter(ct);
+        var options = Options();
+        options["temperature"] = 0.2; options["num_predict"] = 2000; options["num_ctx"] = 8192;
+        var payload = new Dictionary<string, object> {
+            ["model"] = model, ["stream"] = false, ["think"] = true, ["keep_alive"] = "10m", ["options"] = options, ["messages"] = messages
+        };
+        if (tools.Count > 0) payload["tools"] = tools.Select(t => new { type = "function", function = new {
+            name = t.Name, description = t.Description, parameters = JsonSerializer.Deserialize<JsonElement>(t.Schema) } }).ToArray();
+        using var response = await SendWithFallback(payload, ct);
+        response.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        var root = doc.RootElement;
+        var tokens = (Count(root, "prompt_eval_count") ?? 0) + (Count(root, "eval_count") ?? 0);
+        return (root.GetProperty("message").Clone(), tokens);
+    }
     private bool UsesGpu => OllamaCompute.Current == "gpu" && settings.OllamaGpuEndpoint.Length > 0 && OllamaCompute.Choice?.FellBack != true;
     private string Endpoint => UsesGpu ? settings.OllamaGpuEndpoint : settings.OllamaEndpoint;
     private async Task<HttpResponseMessage> SendWithFallback(Dictionary<string, object> payload, CancellationToken ct)

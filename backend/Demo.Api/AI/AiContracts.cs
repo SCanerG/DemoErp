@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Demo.Api.AI;
 
 public sealed record AiWarmRequest(string? Compute);
-public sealed record AiChatRequest(string Message, string Language, Guid? ConversationId = null, bool Remember = false, string Agent = "reporting", string? Compute = null);
+public sealed record AiChatRequest(string Message, string Language, Guid? ConversationId = null, bool Remember = false, string Agent = "reporting", string? Compute = null, bool Think = false);
 public sealed record AiSource(string Type, string Name, string Label, JsonElement Parameters, string ReportPath);
 public sealed record AiChatResponse(string Answer, string Language, DateTimeOffset GeneratedAtUtc, List<AiSource> Sources, string RequestId, Guid? ConversationId = null, Guid? ExecutionId = null, bool IsMock = false, string ResponseKind = "model", List<AiToolResult>? Facts = null, string? Compute = null);
 public sealed record AiStatus(bool Enabled, bool Configured, bool Available, string Provider = "OpenAI", bool IsMock = false, int RetentionDays = 7, bool GpuInference = false);

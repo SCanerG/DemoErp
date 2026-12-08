@@ -1105,6 +1105,10 @@ Object.assign(translations, {
 Object.assign(translations, {
   'CPU only': 'Yalnız işlemci (CPU)',
   'CPU + GPU': 'İşlemci + ekran kartı (GPU)',
+  'CPU + GPU + Thinking': 'İşlemci + ekran kartı + Düşünme',
+  'In thinking mode a larger model chooses which reports to read; this can take over a minute.': 'Düşünme modunda daha büyük bir model hangi raporları okuyacağına kendisi karar verir; cevap bir dakikayı geçebilir.',
+  'Functions called': 'Çağrılan fonksiyonlar',
+  'No data was read for this answer.': 'Bu cevap için veri okunmadı.',
   'Processor for the local model': 'Yerel model için işlemci',
   'CPU only keeps the model off the graphics card; CPU + GPU uses the graphics card of the host computer. Each answer shows which one was used and how long it took.': 'Yalnız işlemci modunda ekran kartı kullanılmaz; ekran kartı modunda sunucu bilgisayarın ekran kartı kullanılır. Her yanıtta hangisinin kullanıldığı ve süresi görünür.',
 });
