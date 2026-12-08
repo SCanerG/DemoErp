@@ -1,3 +1,4 @@
+// Kayıt olma ve giriş yapma uç noktaları.
 using Demo.Api.Contracts;
 using Demo.Api.Services;
 using FluentValidation;

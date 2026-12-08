@@ -1,3 +1,6 @@
+// Yerel canlı sohbet: mikrofonu dinler, konuşmayı sunucuda yazıya çevirtir, soruyu gönderir ve cevabı yazılı
+// gösterir.
+// Üç mod vardır: yalnız CPU, CPU + GPU ve CPU + GPU + Düşünme.
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorText } from '../api';
@@ -11,6 +14,7 @@ type Answer = { answer: string; responseKind?: string; compute?: Compute | null;
 type Compute = 'cpu' | 'gpu';
 type Mode = Compute | 'think';
 type Turn = { question: string; answer?: Answer; error?: string; seconds?: number; compute: Mode };
+// Düşünme modunda ekranda gösterilen "çağrılan fonksiyon" satırını üretir.
 const callText = (source: Answer['sources'][number]) => `${source.name}(${Object.entries(source.parameters ?? {})
   .filter(([, value]) => value !== null && value !== false).map(([key, value]) => `${key}: ${String(value).slice(0, key.endsWith('Date') ? 10 : 60)}`).join(', ')})`;
 const modeLabel: Record<Mode, string> = { cpu: 'CPU only', gpu: 'CPU + GPU', think: 'CPU + GPU + Thinking' };
@@ -31,6 +35,7 @@ export function LocalVoiceChat() {
   const choose = (value: Mode) => { computeRef.current = value; sessionStorage.setItem('demoerp.local-chat.compute', value); setCompute(value); };
   // Load the model for the chosen processor in the background, so the first question does not wait for it.
   const gpu = !!ai.data?.gpuInference;
+  // Sayfa açılınca veya mod değişince model önceden belleğe yüklenir.
   useEffect(() => {
     if (!ai.data?.available) return;
     void api('/ai/warm', { method: 'POST', body: JSON.stringify({ compute: gpu && compute !== 'cpu' ? 'gpu' : 'cpu' }) }, 'json', false).catch(() => { });
@@ -51,6 +56,7 @@ export function LocalVoiceChat() {
     return () => window.clearInterval(timer);
   }, [phase]);
 
+  // Mikrofonu ve süren istekleri kapatır.
   function stop() {
     busy.current?.abort();
     busy.current = undefined;
@@ -66,6 +72,7 @@ export function LocalVoiceChat() {
   }
 
   // Each utterance is one recording: speech followed by about a second of silence ends it.
+  // Konuşmanın başlayıp bittiğini algılayarak dinler.
   function listen() {
     const current = mic.current;
     if (!current) return;
@@ -90,6 +97,7 @@ export function LocalVoiceChat() {
     }, 100);
   }
 
+  // Kaydedilen cümleyi yazıya çevirtir ve soru olarak gönderir.
   async function utterance(current: Mic, recording: Blob) {
     if (mic.current !== current) return;
     move('transcribing');
@@ -108,6 +116,7 @@ export function LocalVoiceChat() {
     if (mic.current === current) listen();
   }
 
+  // Soruyu seçili modla sunucuya gönderir; cevabı ve süreyi listeye ekler.
   async function ask(question: string) {
     const controller = new AbortController();
     busy.current = controller;
@@ -141,6 +150,7 @@ export function LocalVoiceChat() {
     }
   }
 
+  // Klavyeden yazılan soruyu gönderir.
   async function submitTyped() {
     const question = typed.trim();
     if (!question || phaseRef.current === 'thinking' || phaseRef.current === 'transcribing') return;

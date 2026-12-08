@@ -1,3 +1,4 @@
+// Küçük modellerin atladığı, belgelenmiş varsayılan parametreleri tamamlar.
 using System.Text.Json;
 using Demo.Api.Errors;
 
@@ -7,6 +8,7 @@ namespace Demo.Api.AI;
 // Never coerce supplied values, fill one-sided date ranges or expand the offered tool surface.
 public static class OllamaReportingArguments
 {
+    // Modelin açıkça verdiği hiçbir değeri değiştirmez.
     public static string Canonicalize(string name,string arguments,IReadOnlyList<AiToolDefinition> offered,out string? defaults)
     {
         defaults=null;

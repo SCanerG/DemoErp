@@ -1,3 +1,4 @@
+// Ollama ile yapay zekâ ekranı tarayıcı testleri.
 import { test, expect } from '@playwright/test';
 
 test('Inventory Agent selection sends a bounded agent mode through the existing chat contract', async ({ page }) => {

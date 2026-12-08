@@ -1,3 +1,4 @@
+// Denetim kayıtlarını okuma uç noktaları.
 using System.Text.Json;
 using Demo.Api.Contracts;
 using Demo.Api.Data;

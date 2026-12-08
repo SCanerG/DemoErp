@@ -1,3 +1,4 @@
+// Stok listesi ve hareket ekranları.
 import { invalidateStock, WarehouseSelect, StockAtWarehouse } from '../warehousing';
 import { Can } from '../permissions';
 import { useEffect, useState } from 'react';

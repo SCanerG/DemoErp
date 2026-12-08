@@ -1,3 +1,4 @@
+// Sitedeki etkileşimli örneğin mantığı ve kaynak bağlantıları.
 export type Locale = 'tr' | 'en';
 export const revision = 'fbada64d67859a526529368c440b80fc6a3dc32a';
 export const repository = 'https://github.com/SCanerG/DemoErp';

@@ -1,3 +1,4 @@
+// Stok ekranları tarayıcı testleri.
 import { promoteRegistered } from './admin-helper';
 import { test, expect } from '@playwright/test';
 

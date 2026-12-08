@@ -1,3 +1,4 @@
+// Operasyon merkezi canlı tarayıcı testleri.
 import { test, expect } from '@playwright/test';
 test.use({ trace: 'off', screenshot: 'off' });
 test('Live Operations Center persists inventory alerts and obtains an actual Ollama explanation', async ({ page }) => {

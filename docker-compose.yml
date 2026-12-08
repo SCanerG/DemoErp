@@ -1,3 +1,4 @@
+# Temel kurulum: PostgreSQL, API ve ön yüz.
 services:
   postgres:
     image: postgres:17-alpine

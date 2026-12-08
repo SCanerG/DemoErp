@@ -1,3 +1,4 @@
+// Yapay zekâ sohbet uç noktaları: durum, model ısıtma, sohbet, geçmiş.
 using Demo.Api.AI;
 using Demo.Api.Services;
 using Microsoft.AspNetCore.Authorization;

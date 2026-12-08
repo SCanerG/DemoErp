@@ -1,3 +1,4 @@
+// Sohbet, mesaj, çalıştırma ve araç kayıtlarının veritabanı sınıfları.
 namespace Demo.Api.AI;
 
 public sealed class AiConversation

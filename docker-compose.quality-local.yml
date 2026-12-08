@@ -1,3 +1,4 @@
+# Kalite panelini yerelde açan ek.
 # Use a NEW project/volume for evaluation; never attach retained production data.
 services:
   postgres:

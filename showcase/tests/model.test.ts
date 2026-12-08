@@ -1,3 +1,4 @@
+// Etkileşimli örneğin birim testleri.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {advance,initialScenario,localeHref,localize,steps,layers,decisions,documents,source,revision,screens} from '../src/model.ts';

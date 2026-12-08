@@ -1,3 +1,4 @@
+// Tanıtım görsellerini hazırlar.
 import sharp from 'sharp';
 import {readFile,writeFile,mkdir,copyFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';

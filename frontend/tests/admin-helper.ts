@@ -1,3 +1,4 @@
+// Testlerde yönetici ve kullanıcı hesabı hazırlayan yardımcılar.
 import { expect, type APIRequestContext } from '@playwright/test';
 import type { Session, User, UserRole } from '../src/types';
 

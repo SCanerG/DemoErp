@@ -1,3 +1,4 @@
+// Canlı sohbet sayfası: yerel ve Gemini sekmeleri.
 import { useState } from 'react';
 import { t } from '../i18n';
 import { LiveConversation } from '../localInteraction/LiveConversation';

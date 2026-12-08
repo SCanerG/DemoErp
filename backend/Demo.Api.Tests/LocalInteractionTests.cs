@@ -1,3 +1,4 @@
+// Yerel ses ve PDF okumanın testleri.
 using System.Buffers.Binary;
 using Demo.Api.AI.Agents;
 using Demo.Api.AI.LocalInteraction;

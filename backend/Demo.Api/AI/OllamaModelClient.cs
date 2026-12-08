@@ -1,3 +1,4 @@
+// Yerel Ollama sunucusuyla konuşan istemci (araç seçimi, cevap yazma, düşünme adımı).
 using System.Net.Http.Json;
 using System.Diagnostics;
 
@@ -9,6 +10,7 @@ namespace Demo.Api.AI;
 // Native Ollama adapter. No credentials, model downloads, external tools or provider-side history.
 public sealed class OllamaModelClient(AiAssistantOptions settings, HttpClient http, AiResponseDiagnostics? diagnostics = null, ILogger<OllamaModelClient>? logger = null, Knowledge.LocalModelGate? gate = null) : IAiModelClient
 {
+    // Normal sohbet adımı. Yerel model çağrıları sıraya alınır ve süre sınırı uygulanır.
     public async Task<AiModelTurn> Complete(IReadOnlyList<AiModelMessage> messages, IReadOnlyList<AiToolDefinition> tools, CancellationToken ct)
     {
         if(messages.Sum(m=>m.Text.Length+(m.Calls?.Sum(c=>c.Arguments.Length)??0))>32000) throw new BusinessException("aiContextLimit",400);
@@ -17,6 +19,7 @@ public sealed class OllamaModelClient(AiAssistantOptions settings, HttpClient ht
         return await CompleteCore(messages,tools,deadline.Token);
     }
     // Loads the model into memory without generating, so the first spoken question does not wait for it.
+    // Modeli önceden belleğe yükler; ilk soru yükleme süresini beklemez.
     public async Task Warm(CancellationToken ct)
     {
         if (!settings.Configured || settings.Provider != "Ollama") return;
@@ -24,6 +27,7 @@ public sealed class OllamaModelClient(AiAssistantOptions settings, HttpClient ht
         using var response = await http.PostAsJsonAsync(Endpoint + "/api/generate", body, ct);
     }
     // One step of the Live chat reasoning agent: the model either asks for reports or answers. The caller runs the tools.
+    // Düşünme modunun tek adımı: model ya rapor ister ya da cevap verir. Araçları çağıran taraf çalıştırır.
     public async Task<(JsonElement Message, int Tokens)> Think(string model, IReadOnlyList<object> messages, IReadOnlyList<AiToolDefinition> tools, CancellationToken ct)
     {
         if (!settings.Configured || settings.Provider != "Ollama") throw new BusinessException("aiNotConfigured", 503);
@@ -44,6 +48,7 @@ public sealed class OllamaModelClient(AiAssistantOptions settings, HttpClient ht
     }
     private bool UsesGpu => OllamaCompute.Current == "gpu" && settings.OllamaGpuEndpoint.Length > 0 && OllamaCompute.Choice?.FellBack != true;
     private string Endpoint => UsesGpu ? settings.OllamaGpuEndpoint : settings.OllamaEndpoint;
+    // Ekran kartındaki Ollama yanıt vermezse aynı isteği işlemcide dener.
     private async Task<HttpResponseMessage> SendWithFallback(Dictionary<string, object> payload, CancellationToken ct)
     {
         if (UsesGpu) {
@@ -65,12 +70,14 @@ public sealed class OllamaModelClient(AiAssistantOptions settings, HttpClient ht
         using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint + "/api/chat") { Content = JsonContent.Create(payload) };
         return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
     }
+    // Model çalışma ayarları. "num_gpu = 0" modeli tamamen işlemcide tutar.
     private Dictionary<string, object> Options()
     {
         var options = new Dictionary<string, object> { ["temperature"] = 0, ["num_predict"] = settings.MaxOutputTokens, ["num_ctx"] = settings.OllamaContextWindow };
         if (OllamaCompute.Current == "cpu" || OllamaCompute.Choice?.FellBack == true) options["num_gpu"] = 0; // no layers on the graphics card
         return options;
     }
+    // İsteği Ollama biçimine çevirir, cevabı boyut ve biçim açısından denetler.
     private async Task<AiModelTurn> CompleteCore(IReadOnlyList<AiModelMessage> messages, IReadOnlyList<AiToolDefinition> tools, CancellationToken ct)
     {
         if (!settings.Configured || settings.Provider != "Ollama") throw new BusinessException("aiNotConfigured", 503);
@@ -191,6 +198,7 @@ public sealed class OllamaModelClient(AiAssistantOptions settings, HttpClient ht
                 "Ollama",settings.Model,diagnostics?.ExecutionId,outcome,diagnostics?.LastValidationFailure,watch.ElapsedMilliseconds,outputTokens);
         }
     }
+    // Cevabın başındaki düşünme bloğunu ve kod çitlerini temizler.
     internal static string NormalizeContent(string text)
     {
         text=text.Trim();

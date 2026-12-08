@@ -1,3 +1,4 @@
+// Giriş ve kayıt ekranı.
 import { t, LanguageSelector } from '../i18n';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';

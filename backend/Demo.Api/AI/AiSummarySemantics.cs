@@ -1,3 +1,4 @@
+// Modelin özetinde anlam hatası arar: yanlış para birimi veya bir ürünün stoğunun başka ürüne yazılması.
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -11,6 +12,7 @@ public static partial class AiSummarySemantics
     private static partial Regex StockQuantity();
     [GeneratedRegex(@"^\[[^\]]+\]\s*")]
     private static partial Regex Prefix();
+    // Kurala uymayan cevap reddedilir ve yerine güvenli özet kullanılır.
     public static void Validate(string answer,string facts,string language)
     {
         AiVerifiedNumbers.Validate(answer,facts,language);

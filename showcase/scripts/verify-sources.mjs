@@ -1,3 +1,4 @@
+// Sitede gösterilen kaynakların gerçekliğini denetler.
 import {execFileSync} from 'node:child_process';
 import {readFile,stat,writeFile,mkdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';

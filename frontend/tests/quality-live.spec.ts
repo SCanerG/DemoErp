@@ -1,3 +1,4 @@
+// Kalite paneli canlı tarayıcı testleri.
 import { test, expect } from '@playwright/test';
 test.use({ trace:'off', screenshot:'off' });
 test('Live Quality Dashboard runs isolated deterministic evaluation and reads actual persisted traces',async({page})=>{

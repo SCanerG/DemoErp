@@ -1,3 +1,4 @@
+// Konuşma algılama: ses seviyesine bakarak konuşmanın başladığını ve bittiğini anlar.
 export type VadState = 'waiting' | 'speech' | 'end' | 'timeout';
 
 /** Turn boundary detector. A model based detector (for example Silero) can implement the same contract. */
@@ -31,6 +32,7 @@ export class EnergyVad implements VoiceActivityDetector {
   }
 }
 
+// Ses parçasının ortalama gücü.
 export function rootMeanSquare(samples: Float32Array) {
   let sum = 0;
   for (const sample of samples) sum += sample * sample;

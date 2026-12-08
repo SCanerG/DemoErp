@@ -1,3 +1,4 @@
+# API'yi yerel Ollama ayarlarıyla başlatır.
 param([switch]$Bootstrap)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)

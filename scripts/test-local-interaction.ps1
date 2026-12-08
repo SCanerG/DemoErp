@@ -1,3 +1,4 @@
+# Yerel ses ve PDF testlerini hazırlayıp çalıştırır.
 
 param([Parameter(Mandatory)][string]$ToolRoot, [string]$Model = 'qwen3:1.7b', [string]$Filter, [string]$Waveform, [switch]$RawTranscript, [string]$WindowsVoice, [switch]$GeminiLive, [switch]$LocalLiveChat)
 $ErrorActionPreference = 'Stop'

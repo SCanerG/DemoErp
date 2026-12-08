@@ -1,3 +1,4 @@
+// Duman (temel çalışırlık) tarayıcı testleri.
 import { test, expect } from '@playwright/test';
 import { adminSession } from './admin-helper';
 

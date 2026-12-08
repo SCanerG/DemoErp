@@ -1,3 +1,4 @@
+// Swagger ekranında yetkili uç noktaları işaretler.
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.SwaggerGen;

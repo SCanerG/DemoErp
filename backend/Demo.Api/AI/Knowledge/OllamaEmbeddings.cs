@@ -1,9 +1,11 @@
+// Yerel modelle metin vektörü üretimi ve modele aynı anda erişimi sıraya sokan kilit.
 using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Demo.Api.Errors;
 namespace Demo.Api.AI.Knowledge;
 
+// Küçük donanımda iki model işi çakışmasın diye yerel model çağrıları sıraya alınır.
 public sealed class LocalModelGate
 {
     public static LocalModelGate Shared { get; } = new();
@@ -18,6 +20,7 @@ public sealed class LocalModelGate
         if (concurrency is < 1 or > 2 || queueLimit is < 1 or > 32) throw new InvalidOperationException("Invalid local inference limits.");
         Concurrency = concurrency; QueueLimit = queueLimit; capacity = concurrency + queueLimit; semaphore = new(concurrency, concurrency);
     }
+    // Sıra alır; dönen nesne bırakılınca (Dispose) sıra boşalır.
     public async Task<IDisposable> Enter(CancellationToken ct)
     {
         if (Interlocked.Increment(ref pending) > capacity) { Interlocked.Decrement(ref pending); throw new BusinessException("aiBusy", 503); }
@@ -36,6 +39,7 @@ public interface IKnowledgeEmbeddingProvider {
 public sealed class OllamaEmbeddings(KnowledgeOptions options,HttpClient http,ILogger<OllamaEmbeddings> logger,LocalModelGate? gate=null,Quality.QualityTelemetry? telemetry=null):IKnowledgeEmbeddingProvider,IEmbeddingClient
 {
     public async Task<ReadOnlyMemory<float>> Embed(string text,CancellationToken ct)=>(await Embed(new[]{text},ct)).Vectors[0];
+    // Metinleri toplu olarak vektöre çevirir.
     public async Task<EmbeddingBatch> Embed(IReadOnlyList<string> texts,CancellationToken ct) {
         using var span=telemetry?.Begin("embedding","local-embedding");span?.Provider("Ollama",options.EmbeddingModel);span?.Context(texts.Sum(t=>t.Length));
         try {return await EmbedCore(texts,ct);}catch(Exception error){span?.Fail(error);throw;}
@@ -68,6 +72,7 @@ public sealed class OllamaEmbeddings(KnowledgeOptions options,HttpClient http,IL
         catch(JsonException){throw new BusinessException("knowledgeEmbeddingInvalid",502);}
         catch(Exception ex)when(ex is KeyNotFoundException or InvalidOperationException or FormatException or OverflowException){throw new BusinessException("knowledgeEmbeddingInvalid",502);}
     }
+    // Dönen vektörlerin boyutu ve değerleri geçerli mi denetler.
     public static int Validate(List<float[]> vectors,int expected) {
         var dim=vectors.FirstOrDefault()?.Length??0;
         if(vectors.Count!=expected||dim is <1 or >4096||vectors.Any(v=>v.Length!=dim||v.Any(n=>!float.IsFinite(n))||v.All(n=>n==0)))throw new BusinessException("knowledgeEmbeddingInvalid",502);

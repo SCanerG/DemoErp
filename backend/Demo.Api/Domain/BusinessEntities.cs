@@ -1,3 +1,4 @@
+// Kategori, müşteri, sipariş ve sipariş kalemi.
 namespace Demo.Api.Domain;
 
 public sealed class Category

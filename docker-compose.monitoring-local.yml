@@ -1,3 +1,4 @@
+# Proaktif izlemeyi yerelde açan ek.
 # NEW project/volume only. Native API connects on loopback; Ollama is never published.
 services:
   postgres:

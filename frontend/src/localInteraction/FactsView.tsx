@@ -1,3 +1,4 @@
+// Cevabın dayandığı doğrulanmış rapor verilerini tablo olarak gösterir.
 import { t } from '../i18n';
 
 export type Fact = { source: string; startDate?: string | null; endDate?: string | null; currency: string; hasData: boolean; data: unknown };
@@ -20,6 +21,7 @@ const labels: Record<string, string> = {
 const money = new Set(['sales', 'averageOrderValue', 'salesChange', 'salesValue', 'totalAmount']);
 const hidden = new Set(['previousStart', 'previousEnd', 'excludedLegacyOrders', 'previous']);
 
+// Alan türüne göre para, tarih veya sayı biçimler.
 function format(key: string, value: unknown, currency: string) {
   if (value === null || value === undefined) return '—';
   if (typeof value === 'number') return money.has(key)
@@ -40,6 +42,7 @@ function Table({ rows, currency }: { rows: Record<string, unknown>[]; currency: 
 }
 
 /** Shows the verified report rows behind an answer, whatever report produced them. */
+// Her rapor türü için başlık ve tablo. Yeni rapor eklenirse etiketleri buraya yazılır.
 export function FactsView({ facts }: { facts: Fact[] }) {
   return <div className="space-y-4">{facts.map((fact, index) => {
     const data = fact.data;

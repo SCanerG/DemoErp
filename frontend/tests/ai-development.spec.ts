@@ -1,3 +1,4 @@
+// Sahte (mock) yapay zekâ tarayıcı testleri.
 import { test, expect } from '@playwright/test';
 import { createAccount } from './admin-helper';
 

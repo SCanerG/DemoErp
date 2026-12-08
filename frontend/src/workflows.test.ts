@@ -1,3 +1,4 @@
+// İş akışı yardımcılarının testleri.
 import { describe,it,expect } from 'vitest';
 import {workflowConfig,workflowNodes,workflowEdges,workflowGraph,workflowConnectionAllowed,type WorkflowGraph} from './workflows';
 describe('Visual workflow editing',()=>{

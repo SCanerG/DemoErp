@@ -1,3 +1,4 @@
+// Erişilebilirlik tarayıcı testleri.
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
 import { adminSession } from './admin-helper';

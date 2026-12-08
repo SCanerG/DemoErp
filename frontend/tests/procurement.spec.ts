@@ -1,3 +1,4 @@
+// Satın alma ekranları tarayıcı testleri.
 import { test, expect, type Page } from '@playwright/test';
 import { adminSession, createAccount } from './admin-helper';
 import { purchaseSchema, receiptSchema, supplierSchema, previewTotal, progress, receiptOperation } from '../src/procurement';

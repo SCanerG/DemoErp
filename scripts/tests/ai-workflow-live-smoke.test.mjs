@@ -1,3 +1,4 @@
+// İş akışı deneme betiğinin güvenlik testleri.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runWorkflowLiveSmoke } from '../ai-workflow-live-smoke.mjs';

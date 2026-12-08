@@ -1,3 +1,4 @@
+// Proaktif izleme analizleri: stok, satış ve süreçlerde dikkat edilmesi gereken durumları kurallarla bulur.
 using Demo.Api.AI.Agents;
 using Demo.Api.Contracts;
 using Demo.Api.Data;
@@ -16,10 +17,12 @@ public interface IMonitoringAnalysis
 // This capability exposes fixed read-only reports, not arbitrary tools, principals, SQL or business writes.
 public sealed class MonitoringAnalysisService(AppDbContext db, ReportingService reports) : IMonitoringAnalysis
 {
+    // Az örnekten alarm üretmemek için değişimin anlamlı olup olmadığını sınar.
     public static bool Significant(decimal current, decimal previous, int currentSamples, int previousSamples, MonitoringSettings settings)
         => currentSamples >= settings.MinimumSamples && previousSamples >= settings.MinimumSamples && previous > 0
         && Math.Abs(current - previous) >= settings.AbsoluteChange && Math.Abs((current - previous) / previous * 100) >= settings.PercentageChange;
 
+    // İzleme türüne göre bulguları hesaplar; hesap model değil sunucu tarafından yapılır.
     public async Task<MonitoringAnalysis> Analyze(string kind, MonitoringSettings settings, MonitoringScope scope, DateTimeOffset now, CancellationToken ct)
     {
         scope.Demand(); settings.Validate(); var findings = new List<MonitoringFinding>(); var diagnostics = new List<string>(); var complete = true;

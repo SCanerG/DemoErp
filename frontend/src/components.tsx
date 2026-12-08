@@ -1,3 +1,4 @@
+// Ortak küçük bileşenler ve biçimleyiciler.
 import { t, getLanguage } from './i18n';
 import { translations } from './translations';
 import { Link } from 'react-router-dom';

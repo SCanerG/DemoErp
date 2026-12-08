@@ -1,3 +1,4 @@
+// Belge arama özelliğinin ayarları, veritabanı sınıfları ve veri tipleri.
 using Demo.Api.Domain;
 using Demo.Api.Errors;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +16,7 @@ public sealed class KnowledgeOptions
     public int TopK {get;set;}=5;
     public int ContextCharacters {get;set;}=7000;
     public int TimeoutSeconds {get;set;}=90;
+    // Ayarları okur ve sınırlar.
     public static KnowledgeOptions Read(IConfiguration config) {
         var o=new KnowledgeOptions();config.GetSection("Knowledge").Bind(o);
         if(o.MaxFileBytes is <1024 or >10485760||o.MaxCharacters is <1000 or >500000||o.ChunkCharacters is <300 or >2400

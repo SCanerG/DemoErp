@@ -1,3 +1,4 @@
+// Oturum bilgisinin tarayıcıda saklanması.
 import type { Session } from './types';
 import { z } from 'zod';
 

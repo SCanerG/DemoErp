@@ -1,3 +1,4 @@
+// Kayıt ve giriş mantığı, parola özetleme.
 using Demo.Api.Contracts;
 using Demo.Api.Data;
 using Demo.Api.Domain;

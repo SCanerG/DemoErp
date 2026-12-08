@@ -1,3 +1,4 @@
+// Ürün ekleme ve düzenleme.
 import { t } from '../i18n';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';

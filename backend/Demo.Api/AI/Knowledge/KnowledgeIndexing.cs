@@ -1,3 +1,4 @@
+// Belge indeksleme: parçaları sayısal vektöre çevirip PostgreSQL'de saklar.
 using System.Globalization;
 using Demo.Api.Data;
 using Demo.Api.Errors;
@@ -8,6 +9,7 @@ public interface IKnowledgeVectorStore {
     Task<bool> Available(CancellationToken ct);
     Task SaveVector(Guid chunk,float[] vector,CancellationToken ct);
 }
+// Vektörlerin pgvector eklentisiyle saklanması.
 public sealed class PgKnowledgeVectorStore(AppDbContext db):IKnowledgeVectorStore {
     public Task<bool> Available(CancellationToken ct)=>db.Database.SqlQueryRaw<bool>("SELECT EXISTS(SELECT 1 FROM pg_extension WHERE extname='vector') AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_name='KnowledgeChunks' AND column_name='Embedding') AS \"Value\"").SingleAsync(ct);
     public static string Vector(float[] vector)=>"["+string.Join(',',vector.Select(v=>v.ToString("R",CultureInfo.InvariantCulture)))+"]";
@@ -16,6 +18,7 @@ public sealed class PgKnowledgeVectorStore(AppDbContext db):IKnowledgeVectorStor
 public sealed class KnowledgeIndexer(AppDbContext db,KnowledgeOptions options,IDocumentExtractor extractor,IKnowledgeChunker chunker,
     IKnowledgeEmbeddingProvider embeddings,IKnowledgeVectorStore vectors,ILogger<KnowledgeIndexer> logger)
 {
+    // Kuyruktaki sıradaki belgeyi işler: metin çıkarma, parçalama, vektör üretme.
     public async Task<bool> ProcessNext(CancellationToken ct) {
         if(!options.Enabled)return false;
         var stale=DateTimeOffset.UtcNow.AddMinutes(-6);
@@ -70,6 +73,7 @@ public sealed class KnowledgeIndexer(AppDbContext db,KnowledgeOptions options,ID
         return true;
     }
 }
+// İndeksleme kuyruğunu arka planda sürekli çalıştırır.
 public sealed class KnowledgeWorker(IServiceScopeFactory scopes,KnowledgeOptions options,ILogger<KnowledgeWorker> logger):BackgroundService {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken) {
         if(!options.Enabled)return;

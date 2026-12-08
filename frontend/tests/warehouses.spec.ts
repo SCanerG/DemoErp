@@ -1,3 +1,4 @@
+// Depo ekranları tarayıcı testleri.
 import { test, expect, type Page } from '@playwright/test';
 import { transferSchema } from '../src/warehouse-schemas';
 import { adminSession } from './admin-helper';

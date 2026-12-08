@@ -1,3 +1,4 @@
+<!-- Arka uç test projesi. -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

@@ -1,3 +1,5 @@
+// Gemini Live ile gerçek zamanlı sesli sohbet. API anahtarı sunucuda kalır; tarayıcıya kısa ömürlü anahtar
+// verilir.
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
@@ -21,6 +23,7 @@ public sealed partial class GeminiLive(HttpClient client, IConfiguration configu
     public string ApiKey => Key ?? "";
     public string Model => configuration["GEMINI_LIVE_MODEL"] is { Length: > 0 and <= 80 } model && ModelName().IsMatch(model) ? model : "gemini-4-live";
 
+    // Tek kullanımlık oturum anahtarı oluşturur.
     public async Task<LiveSessionGrant> CreateSession(DateTimeOffset now, CancellationToken ct)
     {
         if (!Ready) throw new BusinessException("geminiKeyMissing", 503);
@@ -46,6 +49,7 @@ public sealed partial class GeminiLive(HttpClient client, IConfiguration configu
         return new(token, Model, expires);
     }
 
+    // Oturum ayarı: model, ses ve modelin kullanabileceği salt okunur araçlar.
     internal static JsonObject Setup(string model, DateTimeOffset now)
     {
         var local = now.ToOffset(Istanbul);
@@ -74,6 +78,7 @@ public sealed partial class GeminiLive(HttpClient client, IConfiguration configu
         };
     }
 
+    // Gemini'ye verilen sistem talimatı.
     private static string Instruction(DateTimeOffset local) => $"""
         Sen DemoErp için sesli bir iş asistanısın ve kullanıcıyla telefonda konuşuyormuş gibi karşılıklı sohbet ediyorsun.
         Türkçe konuş; kullanıcı İngilizce konuşursa İngilizce yanıt ver. Kısa, doğal ve samimi cümleler kur; listeler okuma, en önemli bir iki bilgiyi söyle.
@@ -85,6 +90,7 @@ public sealed partial class GeminiLive(HttpClient client, IConfiguration configu
         """;
 
     // Gemini sends day strings; the report tools take exact instants. A day means the whole Istanbul day.
+    // Gemini'nin gönderdiği parametreleri bizim katı araç şemamıza uyarlar.
     internal static string NormalizeArguments(AiToolDefinition tool, JsonElement args)
     {
         using var schema = JsonDocument.Parse(tool.Schema);

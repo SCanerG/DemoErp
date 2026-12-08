@@ -1,3 +1,4 @@
+// Ortak sayfa düzeni ve menü.
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { LocalDesktopWorkspace } from './localInteraction/LocalDesktopWorkspace';
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';

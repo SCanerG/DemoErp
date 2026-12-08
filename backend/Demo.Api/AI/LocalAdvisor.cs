@@ -1,3 +1,5 @@
+// Yerel canlı sohbetin "Düşünme" modu. qwen3:8b hangi raporları okuyacağına kendisi karar verir.
+// Döngü AiAssistantService içindedir; burada talimat, yönlendirme ve model çıktısını okuma yardımcıları bulunur.
 using System.Text.Json;
 
 namespace Demo.Api.AI;
@@ -7,6 +9,7 @@ public static class LocalAdvisor
 {
     public const string Model = "qwen3:8b";
 
+    // Modele verilen sistem talimatı. Davranışı değiştirmek için ilk bakılacak yer burasıdır.
     public static string Instructions(DateTimeOffset now) => $"""
         Sen DemoErp'in Türkçe konuşan yardımcı yapay zekâsısın. Bugünün tarihi {now.ToOffset(TimeSpan.FromHours(3)):yyyy-MM-dd}.
         Şirket verisi gereken her soruda önce uygun fonksiyonları kendin seç ve çağır; gerekirse birden fazlasını çağır.
@@ -21,12 +24,14 @@ public static class LocalAdvisor
     private static readonly string[] Words = ["tavsiye", "oner", "nasil", "neden", "nicin", "artir", "azalt", "analiz", "yorum",
         "takviye", "yeterli", "yetecek", "yeter mi", "yetmez", "ne yapmali", "almali", "gerekir", "gerekiyor", "risk", "dusun"];
 
+    // Soru yorum veya tavsiye istiyor mu? İstiyorsa kelime kuralı uysa bile düşünen modele gider.
     public static bool IsAnalysisQuestion(string message)
     {
         var folded = LocalIntentRouter.Fold(message);
         return Words.Any(folded.Contains);
     }
 
+    // Model cevabından yalnızca sonucu alır; düşünme metni kullanıcıya gösterilmez.
     public static string Answer(JsonElement message)
     {
         if (!message.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.String) return "";
@@ -35,6 +40,7 @@ public static class LocalAdvisor
         return end < 0 ? text : text[(end + 8)..].Trim();
     }
 
+    // Modelin istediği araç çağrılarını okur (bir adımda en fazla 6).
     public static List<AiToolCall> Calls(JsonElement message)
     {
         var calls = new List<AiToolCall>();
@@ -72,6 +78,7 @@ public static class LocalAdvisor
 
     private static string? Date(string text) => text is "" or "null" ? null : text.Length == 10 ? text + "T00:00:00+03:00" : text;
 
+    // Stok raporlarının yanına onay bekleyen siparişlerde istenen adetleri ekler; bunlar henüz stoktan düşmemiştir.
     public static string Demand(string tool, IReadOnlyDictionary<string, long> pending) =>
         pending.Count == 0 || tool is not ("get_stock_risk" or "get_low_stock_products" or "get_out_of_stock_products") ? ""
         : "\nOnay bekleyen siparişlerde istenen adetler (henüz stoktan düşmedi): " + string.Join(", ", pending.Take(20).Select(p => $"{p.Key}: {p.Value}"));

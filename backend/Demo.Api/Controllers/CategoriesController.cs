@@ -1,3 +1,4 @@
+// Kategori işlemleri.
 using Demo.Api.Contracts;
 using Demo.Api.Services;
 using FluentValidation;

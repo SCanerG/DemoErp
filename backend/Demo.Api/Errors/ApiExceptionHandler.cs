@@ -1,3 +1,4 @@
+// Hataları ortak API cevap biçimine çevirir.
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;

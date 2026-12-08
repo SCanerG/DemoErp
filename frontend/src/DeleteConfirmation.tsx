@@ -1,3 +1,4 @@
+// Silme onay penceresi.
 import { t } from './i18n';
 import { useEffect, useRef } from 'react';
 import { ErrorNotice } from './components';

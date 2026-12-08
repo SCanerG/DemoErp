@@ -1,3 +1,4 @@
+// Kategori, müşteri ve sipariş istek ve cevap tipleri.
 using Demo.Api.Domain;
 using FluentValidation;
 using System.Text.Json.Serialization;

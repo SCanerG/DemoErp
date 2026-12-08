@@ -1,3 +1,4 @@
+// Yapay zekâ davranışının sabit senaryolarla ölçülmesi (regresyon denetimi). Gerçek model gerektirmez.
 using System.Diagnostics;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -27,6 +28,7 @@ public sealed record EvaluationThresholds(double LatencyRatio = 2, double Minimu
 public static class RetrievalQuality
 {
     // Labelled ranks only; no semantic similarity is treated as evidence of factual entailment.
+    // Belge aramasının doğruluk ölçüleri.
     public static Dictionary<string, double?> Measure(IReadOnlyList<string> ranked, IReadOnlyCollection<string> relevant, int k)
     {
         if (k is < 1 or > 20 || ranked.Distinct().Count() != ranked.Count || relevant.Distinct().Count() != relevant.Count) throw new BusinessException("qualityInvalidDataset");
@@ -67,6 +69,7 @@ public sealed class EvaluationCatalog
 }
 public sealed class EvaluationEngine(EvaluationCatalog catalog, IAuthorizationService authorization)
 {
+    // Tüm senaryoları çalıştırıp rapor üretir.
     public async Task<EvaluationReport> Run(CancellationToken ct)
     {
         var watch = Stopwatch.StartNew(); var cases = new List<EvaluationCaseResult>();
@@ -124,6 +127,7 @@ public sealed class EvaluationEngine(EvaluationCatalog catalog, IAuthorizationSe
             default: return false;
         }
     }
+    // İki raporu karşılaştırır: yeni bozulanlar, düzelenler, yavaşlayanlar.
     public static EvaluationComparison Compare(EvaluationReport current, EvaluationReport previous, EvaluationThresholds thresholds)
     {
         thresholds.Validate();

@@ -1,3 +1,4 @@
+// Durum ilerleme göstergesi.
 import { t } from './i18n';
 
 // The steps describe the workflow, not a fabricated event history.

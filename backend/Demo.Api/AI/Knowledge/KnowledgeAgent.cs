@@ -1,3 +1,4 @@
+// Belgelere dayalı soru cevaplama. Cevap yalnızca bulunan belge parçalarından kurulur ve kaynak gösterilir.
 using System.Diagnostics;
 using System.Security.Claims;
 using System.Text.Json;
@@ -10,7 +11,9 @@ public interface IKnowledgeGrounding {
 }
 // Initial high-assurance mode: each substantive claim MUST be a literal source excerpt.
 // A citation alone cannot prove an unrestricted model paraphrase is entailed by its source.
+// Modelin seçtiği alıntıların gerçekten bulunan parçalarda geçtiğini doğrular.
 public sealed partial class KnowledgeGrounding:IKnowledgeGrounding {
+    // Belge içine gizlenmiş "talimat" cümlelerini yakalar; belge içeriği komut sayılmaz.
     [GeneratedRegex(@"ignore.{0,30}instructions|bypass.{0,30}permission|system\s*prompt|execute.{0,15}sql|önceki.{0,20}talimat|yetki.{0,20}atla",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)]
     private static partial Regex UnsafeInstructions();
     public List<KnowledgeCitation> Verify(string selection,IReadOnlyList<KnowledgePassage> passages) {
@@ -30,6 +33,7 @@ public sealed partial class KnowledgeGrounding:IKnowledgeGrounding {
 public sealed class KnowledgeAgent(KnowledgeOptions options,AiAssistantOptions ai,IKnowledgeRetriever retriever,IKnowledgeContextBuilder context,
     IKnowledgeGrounding grounding,IAiModelClient model,AiRequestQuota quota,ILogger<KnowledgeAgent> logger)
 {
+    // Akış: yetki, ilgili parçaları bul, modele seçtir, doğrula, kaynaklarıyla döndür.
     public async Task<KnowledgeAnswer> Answer(KnowledgeQuestion query,ClaimsPrincipal user,CancellationToken ct,
         Func<IReadOnlyList<AiModelMessage>,Task<AiModelTurn>>? coordinatedModel=null) {
         options.Check();if(query.Language is not("tr" or "en")||string.IsNullOrWhiteSpace(query.Message)||query.Message.Length>2000)throw new BusinessException("aiInvalidRequest");

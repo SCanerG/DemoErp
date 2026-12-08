@@ -1,3 +1,4 @@
+// "Öğretme" modunda kaydedilen adımların şeması ve varsayılan adımlar.
 import { z } from 'zod';
 
 // A taught workflow stores selectors, parameter slots and checks. It never stores typed values or credentials.

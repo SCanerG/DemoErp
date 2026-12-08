@@ -1,3 +1,4 @@
+# Yerel yapay zekâ eki: Ollama, ses araçları ve model ayarları. docker-compose.yml ile birlikte kullanılır.
 # Full local stack: Ollama, Whisper, Turkish speech, OCR and knowledge search, all in Docker.
 # Kept out of docker-compose.yml so the basic setup and CI stay small. The first run downloads several GB.
 #

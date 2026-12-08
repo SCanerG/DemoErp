@@ -1,3 +1,5 @@
+// Yapay zekâ sohbetinin ana akışı. Sıra: istek denetimi, yetki ve kota, hızlı kelime kuralı veya model,
+// salt okunur rapor araçları, cevabın doğrulanması, çalışma kaydı.
 using System.Diagnostics;
 using System.Security.Claims;
 using System.Text.Json;
@@ -11,7 +13,9 @@ public sealed class AiAssistantService(AiAssistantOptions options, IAiModelClien
     AiRequestQuota quota, ILogger<AiAssistantService> logger, AiConversationStore conversations, AiExecutionJournal journal, AiResponseDiagnostics diagnostics, OllamaModelClient? ollama = null)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+    // Arayüzün "yapay zekâ kullanılabilir mi" sorusunun cevabı.
     public AiStatus Status() => new(options.Enabled, options.Configured, options.Enabled && options.Configured, options.Provider, options.Provider == "Mock", options.RetentionDays, options.Provider == "Ollama" && options.OllamaGpuEndpoint.Length > 0);
+    // Tek bir sohbet sorusunu baştan sona yürütür. Hata ve zaman aşımı durumları da kayda geçer.
     public async Task<AiChatResponse> Chat(AiChatRequest request, ClaimsPrincipal principal, string requestId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Message) || request.Message.Length > 2000 || request.Language is not ("en" or "tr") || request.Agent is not ("reporting" or "inventory") || request.Compute is not (null or "cpu" or "gpu")) throw new BusinessException("aiInvalidRequest");
@@ -188,6 +192,7 @@ public sealed class AiAssistantService(AiAssistantOptions options, IAiModelClien
                 requestId, principal.FindFirstValue("sub"), DateTimeOffset.UtcNow, options.Provider, options.Model, string.Join(",", sources.Select(s => s.Name)), watch.ElapsedMilliseconds, outcome, tokens);
         }
     }
+    // Modele verilen sistem talimatı: yalnızca izinli raporlar, kayıt değiştirmek yok, uydurma yok.
     private static string Instructions(string language) => $$"""
         You are a READ-ONLY ERP business reporting assistant. Write clear professional explanations in short natural paragraphs, not field:value dumps. Explain implications using only retrieved facts. Answer concisely in {{(language == "tr" ? "Turkish" : "English")}}, language={{language}}.
         Current UTC time: {{DateTimeOffset.UtcNow:O}}. Dates are UTC inclusive start/exclusive end. If unspecified, request both dates null (last 30 days).

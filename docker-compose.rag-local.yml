@@ -1,3 +1,4 @@
+# Belge aramayı (RAG) yerelde açan ek.
 # Use a NEW Compose project/volume or restore an existing DB into a separate reviewed copy.
 # This file does not alter the current ERP database and does not publish Ollama.
 services:

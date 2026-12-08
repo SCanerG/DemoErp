@@ -1,3 +1,4 @@
+# API'yi yerel Ollama ile çalıştıran ek.
 # Start ONLY postgres with this override; backend runs natively on Windows.
 # No Ollama container, port publishing, or host network setting is added.
 services:

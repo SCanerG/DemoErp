@@ -1,3 +1,4 @@
+// Ürün ağacı ve üretim emri varlıkları.
 namespace Demo.Api.Domain;
 public enum ProductType { RawMaterial, FinishedGood }
 public enum ProductionStatus { Draft, Released, InProgress, Completed, Cancelled }

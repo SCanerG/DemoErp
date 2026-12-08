@@ -1,3 +1,4 @@
+// İş akışındaki her düğüm türünün ne yaptığı.
 using System.Security.Claims;
 using System.Text.Json;
 using Demo.Api.AI.Agents;
@@ -20,6 +21,7 @@ public sealed class WorkflowHandlers(AppDbContext db, InventoryAnalysisAgent inv
 {
     private static JsonElement Data<T>(T value)=>JsonSerializer.SerializeToElement(value,WorkflowModel.Json);
     private static AgentWindow Window(int days)=>new(DateTimeOffset.UtcNow.AddDays(-days),DateTimeOffset.UtcNow);
+    // Akışı başlatan düğümün verisini üretir.
     public async Task<WorkflowValue> Trigger(WorkflowNode node,ClaimsPrincipal user,CancellationToken ct)
     {
         await tools.Recheck(user,Services.AccessPolicies.BusinessRead,ct);var c=node.Config;
@@ -40,6 +42,7 @@ public sealed class WorkflowHandlers(AppDbContext db, InventoryAnalysisAgent inv
             default:return new(Evidence:true,Data:Data(new{trigger=node.Type}));
         }
     }
+    // Deneme (simülasyon) modunda gerçek işlem yapmadan sonuç taklit eder.
     public static WorkflowValue Simulate(WorkflowNode node,WorkflowValue input)
     {
         // Synthetic fixtures only: no database reads, notifications, proposals, embeddings or model calls.
@@ -56,6 +59,7 @@ public sealed class WorkflowHandlers(AppDbContext db, InventoryAnalysisAgent inv
             _=>input with{Kind="simulation"}
         };
     }
+    // Koşul düğümünü değerlendirir.
     public static WorkflowValue Condition(WorkflowNode node,WorkflowValue input)
     {
         var c=node.Config;bool result;
@@ -68,6 +72,7 @@ public sealed class WorkflowHandlers(AppDbContext db, InventoryAnalysisAgent inv
         }
         return input with{Decision=result};
     }
+    // Düğümü gerçekten çalıştırır; yazma gerektiren işlemler onaya sunulur.
     public async Task<WorkflowValue> Execute(WorkflowNode node,WorkflowValue input,WorkflowRun run,ClaimsPrincipal user,CancellationToken ct)
     {
         var c=node.Config;await tools.Recheck(user,Services.AccessPolicies.BusinessWrite,ct);

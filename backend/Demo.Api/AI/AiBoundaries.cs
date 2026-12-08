@@ -1,15 +1,19 @@
+// Modelin çevresindeki güvenlik sınırları: izinli araçlar, çıktı doğrulama, gizli bilgi süzme, yeniden deneme.
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Demo.Api.Errors;
 
 namespace Demo.Api.AI;
+// Bir araç yalnızca okuyorsa doğrudan çalışır; yazma gerektiriyorsa insan onayı ister.
 public enum AiToolAccess { ReadOnly, RequiresHumanApproval }
+// Salt okunur olmayan hiçbir aracın model tarafından çalıştırılmasına izin vermez.
 public sealed class AiExecutionPolicy
 {
     // Even a future approval token cannot enable a write tool in this read-only release.
     public void Demand(AiToolDefinition tool)
     { if (tool.Access != AiToolAccess.ReadOnly) throw new BusinessException("aiReadOnly", 403); }
 }
+// Model cevabının biçimini, dilini ve uzunluğunu denetler.
 public static partial class AiOutputValidator
 {
     public const string Schema = """{"type":"object","properties":{"answer":{"type":"string"},"language":{"type":"string","enum":["en","tr"]}},"required":["answer","language"],"additionalProperties":false}""";
@@ -28,6 +32,7 @@ public static partial class AiOutputValidator
         catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException or KeyNotFoundException)
         { throw new BusinessException("aiInvalidResponse", 502); }
     }
+    // Anahtar veya parola benzeri içerik taşıyan metinleri yakalar.
     public static bool ContainsSecret(string value, string configuredKey) =>
         (!string.IsNullOrEmpty(configuredKey) && value.Contains(configuredKey, StringComparison.Ordinal)) || SecretPattern().IsMatch(value);
     [GeneratedRegex(@"(?i)(?:\bsk-[a-z0-9_\-]{16,}|\bBearer\s+[a-z0-9_.\-]{16,}|\bPassword\s*=\s*[^;\s]{4,})", RegexOptions.CultureInvariant)]
@@ -42,6 +47,7 @@ public static partial class AiOutputValidator
         if (string.IsNullOrWhiteSpace(turn.Answer) || turn.Answer.Length > 8000 || turn.Language != language || ContainsSecret(turn.Answer, key))
             throw new BusinessException("aiInvalidResponse", 502);
     }
+    // Rapor sonucunu modele gönderilecek güvenli biçime çevirir.
     public static string ToolPayload(AiToolResult result, AiToolDefinition tool, string key)
     {
         var validType = tool.Name switch {
@@ -69,6 +75,7 @@ public sealed class AiProviderException(string code, int status, TimeSpan? retry
     public int? TotalTokens { get; } = totalTokens;
     public string? ValidationFailure { get; } = validationFailure;
 }
+// Model çağrısını sınırlı sayıda yeniden dener.
 public static class AiProviderRunner
 {
     internal static readonly AsyncLocal<int> RetryOrdinal = new();
@@ -85,6 +92,7 @@ public static class AiProviderRunner
         }
     }
 }
+// Geliştirme için sahte model: gerçek bir sağlayıcı olmadan akışı test etmeyi sağlar.
 public sealed class DevelopmentAiModelClient : IAiModelClient
 {
     public Task<AiModelTurn> Complete(IReadOnlyList<AiModelMessage> messages, IReadOnlyList<AiToolDefinition> tools, CancellationToken ct)

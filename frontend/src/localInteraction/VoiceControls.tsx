@@ -1,3 +1,4 @@
+// Ses kayıt ve seslendirme kancası ile düğmeleri.
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorText } from '../api';
@@ -8,6 +9,7 @@ type LocalStatus = { computerUse: boolean; teaching: boolean; transcription: boo
 type VoiceMode = 'text' | 'input' | 'output' | 'dialogue' | 'live';
 type VoicePhase = 'idle' | 'permission' | 'recording' | 'transcribing' | 'answering' | 'synthesizing' | 'playing';
 
+// Yerel ses özelliklerinin sunucuda kullanılabilir olup olmadığını sorar.
 export function useLocalInteraction() {
   return useQuery({
     queryKey: ['local-interaction-status'],
@@ -21,6 +23,7 @@ function writeTag(view: DataView, offset: number, tag: string) {
   for (let i = 0; i < tag.length; i++) view.setUint8(offset + i, tag.charCodeAt(i));
 }
 
+// Tarayıcı kaydını Whisper'ın istediği 16 kHz tek kanal WAV biçimine çevirir.
 export async function waveFromRecording(recording: Blob) {
   const decoder = new AudioContext();
   try {
@@ -77,6 +80,7 @@ function dispose(active: ActiveVoice | undefined) {
   if (active.url) URL.revokeObjectURL(active.url);
 }
 
+// Kayıt, yazıya çevirme ve seslendirme durumunu yöneten kanca.
 export function useVoice(onTranscript: (text: string) => void, onLiveQuestion?: (text: string, signal: AbortSignal) => Promise<string | undefined>) {
   const liveQuestion = useRef(onLiveQuestion);
   useEffect(() => { liveQuestion.current = onLiveQuestion; }, [onLiveQuestion]);
@@ -134,6 +138,7 @@ export function useVoice(onTranscript: (text: string) => void, onLiveQuestion?: 
     task.stream?.getTracks().forEach(track => track.stop());
   }
 
+  // Mikrofondan kayıt alır ve sessizlikte durdurur.
   async function record() {
     const live = selected.current === 'live';
     const useCloud = live && cloud.current;
@@ -210,6 +215,7 @@ export function useVoice(onTranscript: (text: string) => void, onLiveQuestion?: 
     }
   }
 
+  // Metni sese çevirip çalar.
   async function speak(text: string) {
     if (!text.trim() || !status?.synthesis || !['output', 'dialogue', 'live'].includes(selected.current)) return;
     stop();

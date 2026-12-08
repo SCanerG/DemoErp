@@ -1,3 +1,4 @@
+// Tedarikçi, satın alma siparişi ve mal kabul varlıkları.
 namespace Demo.Api.Domain;
 
 public sealed class Supplier

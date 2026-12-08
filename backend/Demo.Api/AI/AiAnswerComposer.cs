@@ -1,8 +1,10 @@
+// Modelin yazdığı son cevabı denetler; güvenilmezse yerine doğrulanmış verilerden hazır metin koyar.
 using Demo.Api.Errors;
 namespace Demo.Api.AI;
 
 public sealed class AiUnsafeOutputException() : BusinessException("aiInvalidResponse",502);
 
+// Model cevabı üretir, denetimden geçmezse bir kez daha denenir, yine olmazsa güvenli özete düşülür.
 public static class AiAnswerComposer
 {
     public const string TurkishFallback="Doğrulanmış ERP özeti (otomatik şablon; yapay zekâ açıklaması üretilemedi).";
@@ -42,6 +44,7 @@ public static class AiAnswerComposer
 
 // Conservative value check, in addition to the prompt: new numerical values require a verified source.
 // This does not prove that a model associated a source value with the correct entity.
+// Cevapta geçen her sayının rapor verisinde gerçekten bulunduğunu denetler (uydurma rakam engeli).
 public static partial class AiVerifiedNumbers
 {
     [System.Text.RegularExpressions.GeneratedRegex(@"(?<![\p{L}\d])[-+]?\d+(?:[.,]\d+)*(?![\p{L}\d])")]
@@ -71,11 +74,14 @@ public static partial class AiVerifiedNumbers
     }
     private static decimal? Value(string text,System.Globalization.CultureInfo culture)=>decimal.TryParse(text,System.Globalization.NumberStyles.Number,culture,out var value)?value:null;
 }
+// Model kullanmadan, rapor sonuçlarından Türkçe veya İngilizce cümle üretir. Yeni rapor yorumu buraya eklenir.
 public static class AiTrustedSummary
 {
     // The verified summary without the "explanation unavailable" header, for answers that never asked a model.
+    // Kelime kuralıyla cevaplanan sorular için: "açıklama üretilemedi" başlığı olmadan aynı özet.
     public static string Plain(IReadOnlyList<AiToolResult> facts, string language) =>
         string.Join("\n\n", Tools(facts, language).Split("\n\n").Skip(1));
+    // Her rapor türü için ayrı cümle kalıbı.
     public static string Tools(IReadOnlyList<AiToolResult> facts,string language)
     {
         var tr=language=="tr";var lines=new List<string>{tr?AiAnswerComposer.TurkishFallback:AiAnswerComposer.EnglishFallback};

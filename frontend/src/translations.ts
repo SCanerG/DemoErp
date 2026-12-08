@@ -1,3 +1,4 @@
+// Arayüz metinlerinin Türkçe karşılıkları. Anahtar İngilizce metindir.
 // English keys are also the default copy. All static UI copy belongs here.
 export const translations: Record<string, string> = {
   "Live chat provider": "Canlı sohbet sağlayıcısı",

@@ -1,3 +1,4 @@
+// Depo tipleri ve ortak bileşenleri.
 import { useEffect, useState } from 'react';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { api } from './api';

@@ -1,3 +1,4 @@
+// Ekrandaki sipariş formunu sınırlı ve denetimli araçlarla dolduran yardımcı. Kaydetmek kullanıcı onayı ister.
 // Provider-independent Desktop Agent harness. Tools are typed and bounded; the application, not a model, calls them.
 export const desktopTools = ['capture_screen', 'inspect_ui', 'find_element', 'click_element', 'type_text', 'press_key', 'scroll',
   'read_text', 'wait_for_element', 'switch_window', 'verify_screen', 'request_user_approval', 'stop_execution'] as const;
@@ -24,6 +25,7 @@ export interface ComputerUseProvider {
 
 export type HarnessLimits = { allowedWindows: RegExp[]; maxSteps?: number; maxMilliseconds?: number };
 
+// İzinli araçların çalıştığı, adım ve hedef sınırlarını uygulayan katman.
 export class DesktopHarness {
   readonly log: ActionRecord[] = [];
   private stopped = false;

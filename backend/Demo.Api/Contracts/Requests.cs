@@ -1,3 +1,4 @@
+// Kayıt, giriş ve ürün istekleri ile doğrulamaları.
 using FluentValidation;
 using System.Text.Json.Serialization;
 using System.Net.Mail;

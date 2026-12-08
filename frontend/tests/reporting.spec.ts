@@ -1,3 +1,4 @@
+// Raporlama tarayıcı testleri.
 import { test, expect } from '@playwright/test';
 import { adminSession, createAccount } from './admin-helper';
 

@@ -1,3 +1,4 @@
+// Ürün ağacı (BOM) ve üretim emri veri tipleri.
 using Demo.Api.Domain;
 using Demo.Api.Errors;
 using FluentValidation;

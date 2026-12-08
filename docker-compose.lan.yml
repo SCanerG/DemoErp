@@ -1,3 +1,4 @@
+# Yerel ağa HTTPS ile açma eki.
 # Opens DemoErp to ONE local network address over HTTPS so a phone can use it, including the microphone.
 # Only the proxy is published, and only on LAN_IP; Ollama, the API and the database stay on loopback.
 # Requires the full stack:

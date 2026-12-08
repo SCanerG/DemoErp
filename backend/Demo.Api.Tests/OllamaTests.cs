@@ -1,3 +1,4 @@
+// Ollama istemcisi ve ayarlarının testleri.
 using System.Net;
 using System.Text.Json;
 using Demo.Api.AI;

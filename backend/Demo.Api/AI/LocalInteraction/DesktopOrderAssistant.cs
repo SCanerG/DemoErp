@@ -1,3 +1,4 @@
+// PDF siparişten ERP sipariş önizlemesi hazırlar. Kayıt ancak kullanıcı onayından sonra oluşturulur.
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.Claims;
@@ -19,6 +20,7 @@ public sealed record OrderIntakeProof(Guid Actor, Guid ReferenceKey, Guid FileKe
 public sealed record OrderIntakePreview(DocumentOrder Document, ResolvedOrderDraft Draft, string Ticket, bool PricesDiffer,
     long OcrMilliseconds, long TotalMilliseconds, int ModelCalls, int? TotalTokens);
 
+// Onay sırasında önizlemenin değiştirilmediğini kanıtlayan süreli, imzalı bilet.
 public sealed class OrderIntakeTickets(IDataProtectionProvider protection)
 {
     private ITimeLimitedDataProtector Protector => protection.CreateProtector("DemoErp.OrderIntake.v1").ToTimeLimitedDataProtector();
@@ -52,6 +54,7 @@ public sealed class DesktopOrderAssistant(LocalOrderPdf pdf, AiAssistantOptions 
         """, AccessPolicies.OrderManage, "Order document extraction", "");
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
 
+    // Akış: PDF'i oku, modele alanları çıkarttır, kayıtlarla eşleştir, önizleme döndür.
     public async Task<OrderIntakePreview> Prepare(byte[] bytes, string message, ClaimsPrincipal user, string correlation, CancellationToken ct)
     {
         // Typed and transcribed prompts arrive here identically; the server, not the browser, decides the intent.
@@ -129,6 +132,7 @@ public sealed class DesktopOrderAssistant(LocalOrderPdf pdf, AiAssistantOptions 
         }
     }
 
+    // Model çıktısını katı biçimde ayrıştırır; belgede geçmeyen değer kabul edilmez.
     internal static DocumentOrder Parse(string json, string source)
     {
         try {

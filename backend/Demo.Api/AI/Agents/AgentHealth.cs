@@ -1,3 +1,4 @@
+// Agent ekranında gösterilen yapay zekâ sağlayıcısının durum kontrolü.
 using System.Net.Http.Json;
 using System.Text.Json;
 namespace Demo.Api.AI.Agents;
@@ -5,6 +6,7 @@ namespace Demo.Api.AI.Agents;
 public sealed class AgentHealth(AiAssistantOptions options,HttpClient http)
 {
     private readonly SemaphoreSlim gate=new(1,1); private string health="unknown";private DateTimeOffset checkedAt=DateTimeOffset.MinValue;
+    // Sağlayıcı açık mı, ayarlı mı ve erişilebilir mi bilgisini döndürür.
     public async Task<AgentProviderStatus> Read(CancellationToken ct)
     {
         string State(string state)=>!options.Enabled?"disabled":!options.Configured?"notConfigured":state;

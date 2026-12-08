@@ -1,3 +1,4 @@
+// Kullanıcı başına istek sınırı.
 using Demo.Api.Errors;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -9,6 +10,7 @@ public sealed class AiRequestQuota(AiAssistantOptions options) : IDisposable
     private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 10000 });
     private readonly object gate = new();
     private sealed record Usage(long Minute, DateOnly Day, int MinuteCount, int DayCount);
+    // Dakikalık veya günlük sınır aşılırsa istek reddedilir.
     public void Consume(Guid user, DateTimeOffset now)
     {
         lock (gate)

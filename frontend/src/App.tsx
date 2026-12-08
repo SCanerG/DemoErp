@@ -1,3 +1,4 @@
+// Sayfa yönlendirmeleri.
 import { RequirePermission } from './permissions';
 import { t, useLanguage } from './i18n';
 import { lazy, Suspense, useEffect } from 'react';

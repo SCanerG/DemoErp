@@ -1,3 +1,4 @@
+// Belgeden metin çıkarmanın testleri.
 using System.IO.Compression;
 using System.Text;
 using Demo.Api.AI.Knowledge;

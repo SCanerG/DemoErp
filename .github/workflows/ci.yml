@@ -1,3 +1,4 @@
+# GitHub otomatik denetimi: derleme, testler, ön yüz kontrolleri ve Docker üzerinde uçtan uca duman testi.
 name: Build and test
 
 on:

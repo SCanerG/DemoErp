@@ -1,3 +1,4 @@
+// Belge yükleme ve belgelerden soru sorma uç noktaları.
 using Demo.Api.AI;
 using Demo.Api.AI.Knowledge;
 using Demo.Api.Data;

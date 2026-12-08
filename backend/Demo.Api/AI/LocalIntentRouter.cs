@@ -1,3 +1,5 @@
+// Kelimeye göre hızlı cevap: sık sorulan Türkçe sorular model kullanmadan tek bir rapora eşlenir.
+// Yeni ifade eklerken kelimeyi küçük harfle ve Türkçe karaktersiz yazın (örnek: "tuken").
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -13,6 +15,7 @@ public static partial class LocalIntentRouter
     private static readonly string[] Cities = ["istanbul", "ankara", "izmir", "bursa", "antalya", "konya", "kocaeli", "gebze", "tekirdag", "cerkezkoy", "eskisehir", "adana", "gaziantep", "kayseri", "mersin", "samsun", "trabzon", "tuzla"];
     private static readonly string[] Suffixes = ["daki", "deki", "taki", "teki", "dan", "den", "tan", "ten", "nin", "nun", "ya", "ye", "da", "de", "ta", "te", "a", "e"];
 
+    // Kurallar yukarıdan aşağıya denenir ve ilk uyan kazanır. Hiçbiri uymazsa null döner ve soru modele gider.
     public static AiToolCall? Route(string text, DateTimeOffset now)
     {
         var s = Fold(text);
@@ -42,6 +45,7 @@ public static partial class LocalIntentRouter
 
     private static AiToolCall Call(string name, string args) => new("local_" + Guid.NewGuid().ToString("N"), name, args);
 
+    // Cümlede ülke veya şehir adı arar; "Ankara'ya" gibi ekli yazımları da tanır.
     private static string? Place(string s)
     {
         foreach (var word in Word().Matches(s).Select(m => m.Value)) {
@@ -53,6 +57,7 @@ public static partial class LocalIntentRouter
         return null;
     }
 
+    // "Bu ay", "geçen ay", "bugün", "son N gün" gibi ifadeleri İstanbul saatine göre tarih aralığına çevirir.
     private static (string? Start, string? End) Period(string s, DateTimeOffset now)
     {
         var local = now.ToOffset(Istanbul);
@@ -74,6 +79,7 @@ public static partial class LocalIntentRouter
     private static string Iso(DateTimeOffset value) => value.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
 
     // Lower case and Turkish letters folded to ASCII, so transcription variants still match.
+    // Eşleştirme için metni küçük harfe çevirip Türkçe karakterleri sadeleştirir.
     internal static string Fold(string text)
     {
         var lower = text.ToLower(CultureInfo.GetCultureInfo("tr-TR"));

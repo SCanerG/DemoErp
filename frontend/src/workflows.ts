@@ -1,3 +1,4 @@
+// İş akışı tipleri ve yardımcıları.
 import type { Edge, Node } from '@xyflow/react';
 export type WorkflowConfig = {threshold:number;field:string;comparison:string;number:number;status:string;date:string|null;expected:boolean;dayOfWeek:number;hourUtc:number;minuteUtc:number;periodDays:number;summarize:boolean;optional:boolean;question:string;customerId:string|null;productId:string|null;quantity:number;retries:number;language:string};
 export type WorkflowNode = {id:string;type:string;x:number;y:number;config:WorkflowConfig};

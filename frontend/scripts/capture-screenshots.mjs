@@ -1,3 +1,4 @@
+// Tanıtım için ekran görüntülerini üretir.
 // Actual application screenshots with synthetic records. Run on a fresh,
 // disposable Compose stack; this script intentionally does not delete orders.
 import { chromium, expect } from '@playwright/test';

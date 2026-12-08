@@ -1,3 +1,4 @@
+// Oturum bilgisini uygulamaya sağlar.
 import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { sessionStore } from './session';

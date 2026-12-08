@@ -1,3 +1,4 @@
+// Rapor sorgularının performans ölçümü.
 using System.Data.Common;
 using System.Text.Json;
 using Demo.Api.Contracts;

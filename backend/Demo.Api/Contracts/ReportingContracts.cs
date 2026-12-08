@@ -1,3 +1,4 @@
+// Rapor filtreleri, sayfalama ve rapor satırı tipleri.
 using Demo.Api.Domain;
 using Demo.Api.Errors;
 

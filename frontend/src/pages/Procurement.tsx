@@ -1,3 +1,4 @@
+// Tedarikçi ve satın alma ekranları.
 import { StatusProgress } from '../StatusProgress';
 import { BusinessStatus } from '../components';
 import { WarehouseSelect, invalidateStock } from '../warehousing';

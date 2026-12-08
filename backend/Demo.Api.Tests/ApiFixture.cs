@@ -1,3 +1,4 @@
+// Testlerin ortak altyapısı: geçici PostgreSQL ve test sunucusu.
 using Demo.Api.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;

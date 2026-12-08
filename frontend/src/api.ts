@@ -1,3 +1,4 @@
+// Sunucuya istek atan ortak fonksiyon ve hata metinleri.
 import { sessionStore } from './session';
 import { z } from 'zod';
 import { t, getLanguage } from './i18n';

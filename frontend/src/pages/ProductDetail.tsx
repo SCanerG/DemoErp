@@ -1,3 +1,4 @@
+// Ürün detayı.
 import { ProductWarehouses } from './Warehouses';
 import { Can } from '../permissions';
 import { t } from '../i18n';

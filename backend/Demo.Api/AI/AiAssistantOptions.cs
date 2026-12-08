@@ -1,3 +1,4 @@
+// Yapay zekâ ayarları (sağlayıcı, model, süre ve kota sınırları) ve bunların doğrulanması.
 namespace Demo.Api.AI;
 
 // Parse locally: an invalid optional feature must not prevent ERP startup.
@@ -27,7 +28,9 @@ public sealed class AiAssistantOptions
         && MaxOutputTokens is >= 100 and <= 2000 && MaxToolCalls is >= 1 and <= 5
         && RequestsPerMinute is >= 1 and <= 60 && RequestsPerDay is >= 1 and <= 1000;
     // Exact numeric loopback avoids DNS rebinding; never accept arbitrary hosts, credentials or paths.
+    // Güvenlik: yerel Ollama adresi olarak yalnızca bu makine kabul edilir.
     public static bool IsLocalOllamaEndpoint(string value) => value == "http://127.0.0.1:11434";
+    // Ayarları yapılandırmadan okur; sınır dışı değerler "ayarlı değil" sayılır.
     public static AiAssistantOptions Read(IConfiguration config, bool development = false)
     {
         var c = config.GetSection("AiAssistant");

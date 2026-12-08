@@ -1,3 +1,4 @@
+// Belge yükleme, listeleme, sürümleme ve silme.
 using System.Security.Claims;
 using System.Security.Cryptography;
 using Demo.Api.Data;
@@ -12,6 +13,7 @@ public interface IDocumentAuthorization {
     IQueryable<KnowledgeDocument> Visible(Guid user);
     Task<KnowledgeDocument> Get(Guid id,ClaimsPrincipal user,bool write,CancellationToken ct);
 }
+// Kullanıcının hangi belgeyi görebileceğine ve değiştirebileceğine karar verir.
 public sealed class DocumentAuthorization(AppDbContext db,AiToolExecutor access):IDocumentAuthorization {
     public async Task<Guid> Read(ClaimsPrincipal user,CancellationToken ct){await access.Recheck(user,AccessPolicies.BusinessRead,ct);return Guid.Parse(user.FindFirstValue("sub")!);}
     public IQueryable<KnowledgeDocument> Visible(Guid user)=>db.Set<KnowledgeDocument>().Where(d=>d.OwnerId==user||d.Scope=="workspace");
@@ -26,6 +28,7 @@ public interface IKnowledgeIngestion {
 }
 public sealed class KnowledgeDocuments(AppDbContext db,KnowledgeOptions options,IDocumentAuthorization access,AiToolExecutor authorization,IDocumentExtractor extractor):IKnowledgeIngestion
 {
+    // Belgeyi kaydeder ve indeksleme işini kuyruğa ekler.
     public async Task<DocumentView> Upload(Stream input,string filename,string scope,Guid? id,ClaimsPrincipal user,CancellationToken ct) {
         options.Check();await authorization.Recheck(user,AccessPolicies.BusinessWrite,ct);var owner=await access.Read(user,ct);
         if(scope is not("private" or "workspace")||scope=="workspace"&&user.FindFirstValue("role")!="Admin")throw new BusinessException("aiForbidden",403);
@@ -54,6 +57,7 @@ public sealed class KnowledgeDocuments(AppDbContext db,KnowledgeOptions options,
         var d=await db.Set<KnowledgeDocument>().FromSqlInterpolated($"SELECT * FROM \"KnowledgeDocuments\" WHERE \"Id\"={id} FOR UPDATE").SingleAsync(ct);
         await Invalidate(id,ct);d.Status="queued";d.UpdatedAt=DateTimeOffset.UtcNow;db.Add(new KnowledgeJob{DocumentId=id,Version=d.Version});await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return await View(id,user,ct);
     }
+    // Belge değişince eski parçaları geçersiz kılar.
     private async Task Invalidate(Guid id,CancellationToken ct) {
         await db.Set<KnowledgeChunk>().Where(c=>c.DocumentId==id).ExecuteDeleteAsync(ct);
         await db.Set<KnowledgeJob>().Where(j=>j.DocumentId==id&&(j.State=="queued"||j.State=="processing")).ExecuteUpdateAsync(s=>s.SetProperty(j=>j.State,"cancelled").SetProperty(j=>j.EndedAt,DateTimeOffset.UtcNow),ct);

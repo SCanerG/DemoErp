@@ -1,3 +1,4 @@
+// Dil değiştirme tarayıcı testleri.
 import { test, expect } from '@playwright/test';
 
 test('auth validation retranslates immediately and Turkish server errors contain no English copy', async ({ page }) => {

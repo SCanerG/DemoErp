@@ -1,3 +1,4 @@
+// Sipariş taslağı önizlemesi.
 import { t, useLanguage } from './i18n';
 export type OrderDraft = {
   customerId: string | null; customer: string | null; warehouseId: string | null; warehouse: string | null;

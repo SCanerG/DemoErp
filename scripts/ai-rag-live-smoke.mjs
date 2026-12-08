@@ -1,3 +1,4 @@
+// Belge aramanın canlı denemesi.
 import { pathToFileURL } from 'node:url';
 export async function runRagLiveSmoke(env = process.env, write = console.log) {
   if (env.AI_RAG_LIVE_SMOKE !== 'true') { write('SKIP: AI_RAG_LIVE_SMOKE=true is required. No network request made.'); return { skipped: true }; }

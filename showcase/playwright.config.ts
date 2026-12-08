@@ -1,3 +1,4 @@
+// Tanıtım sitesi tarayıcı testi ayarı.
 import {defineConfig} from '@playwright/test';
 export default defineConfig({
  testDir:'./tests/browser',fullyParallel:true,workers:2,retries:0,forbidOnly:!!process.env.CI,

@@ -1,3 +1,4 @@
+// Yapay zekâ sohbetinin yetki ve araç davranışının testleri.
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;

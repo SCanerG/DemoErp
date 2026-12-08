@@ -1,3 +1,4 @@
+// Agent Center tarayıcı testleri.
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 if (process.env.AI_WORKFLOW_UI_LIVE_SMOKE === 'true') test.use({ trace: 'off', screenshot: 'off' });

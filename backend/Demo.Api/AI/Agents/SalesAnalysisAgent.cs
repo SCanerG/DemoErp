@@ -1,8 +1,10 @@
+// Satış analizi: gerekli rapor araçlarını çağırıp dönemin satış özetini derler.
 using System.Text.Json;
 using Demo.Api.Errors;
 namespace Demo.Api.AI.Agents;
 public sealed class SalesAnalysisAgent
 {
+    // Verileri doğrudan okumaz; çağıranın verdiği "read" fonksiyonuyla (yetki ve kayıt kontrollü) alır.
     public async Task<SalesAnalysis> Analyze(AgentWindow window,Func<AiToolCall,Task<AiToolResult>> read)
     {
         var summary=await read(new(Guid.NewGuid().ToString("N"),"get_sales_summary",JsonSerializer.Serialize(new {startDate=window.Start,endDate=window.End,comparePrevious=true})));

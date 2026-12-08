@@ -1,3 +1,4 @@
+// Kullanıcı varlığı.
 namespace Demo.Api.Domain;
 
 public sealed class User

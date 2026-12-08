@@ -1,3 +1,4 @@
+// Modelin istediği rapor aracını gerçekten çalıştıran yer. Model veritabanına doğrudan erişemez.
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,8 +12,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Demo.Api.AI;
 
+// Her çağrıda araç adı, parametreler ve kullanıcının güncel yetkisi denetlenir.
 public sealed class AiToolExecutor(ReportingService reports, AppDbContext db, IAuthorizationService authorization, AiExecutionPolicy policy, Quality.QualityTelemetry? telemetry = null)
 {
+    // Oturum açıldıktan sonra kullanıcı pasifleştirilmiş veya rolü değişmiş olabilir; her seferinde yeniden bakılır.
     public async Task Recheck(ClaimsPrincipal principal, string policy, CancellationToken ct)
     {
         if (!Guid.TryParse(principal.FindFirstValue("sub"), out var id) || !int.TryParse(principal.FindFirstValue("sv"), out var version))
@@ -31,12 +34,14 @@ public sealed class AiToolExecutor(ReportingService reports, AppDbContext db, IA
             .GroupBy(i => i.Product.Name).Select(g => new { Product = g.Key, Quantity = g.Sum(i => (long)i.Quantity) }).ToListAsync(ct);
         return rows.GroupBy(r => Name(r.Product)).ToDictionary(g => g.Key, g => g.Sum(r => r.Quantity));
     }
+    // Aracı izleme kaydıyla birlikte çalıştırır.
     public async Task<(AiToolResult Result, AiSource Source)> Execute(AiToolCall call, ClaimsPrincipal principal, CancellationToken ct)
     {
         var name = AiToolRegistry.All.Any(t => t.Name == call.Name) ? call.Name : "unregistered";
         using var span = telemetry?.Begin("tool", name);
         try { return await ExecuteCore(call, principal, ct); } catch (Exception error) { span?.Fail(error); throw; }
     }
+    // Her "case" bir rapordur. Yeni bir rapor eklenecekse sorgusu buraya, tanımı AiToolRegistry'ye yazılır.
     private async Task<(AiToolResult Result, AiSource Source)> ExecuteCore(AiToolCall call, ClaimsPrincipal principal, CancellationToken ct)
     {
         var tool = AiToolRegistry.Find(call.Name);

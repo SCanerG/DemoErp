@@ -1,3 +1,4 @@
+// Tedarikçi, satın alma siparişi ve mal kabul veri tipleri.
 using System.Text.Json.Serialization;
 using Demo.Api.Domain;
 using Demo.Api.Errors;

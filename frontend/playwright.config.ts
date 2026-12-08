@@ -1,3 +1,4 @@
+// Tarayıcı testlerinin ana ayarı.
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({ testDir: './tests', testIgnore: process.env.ERP_TEST_ENVIRONMENT === 'isolated' ? [] : ['**/portfolio.spec.ts'], fullyParallel: false, workers: 1,

@@ -1,3 +1,4 @@
+// Satış, stok ve sipariş rapor sorguları. Yapay zekâ araçları da verisini buradan alır.
 using Demo.Api.Contracts;
 using Demo.Api.Data;
 using Demo.Api.Domain;

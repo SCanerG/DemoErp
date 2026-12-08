@@ -1,3 +1,4 @@
+// Windows'ta ekran üzerinde sınırlı, denetimli işlem yapan yardımcı araç.
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;

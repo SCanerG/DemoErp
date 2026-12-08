@@ -1,3 +1,4 @@
+// Yazılı yapay zekâ asistanı ekranı.
 import { useVoice, VoiceControls } from '../localInteraction/VoiceControls';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';

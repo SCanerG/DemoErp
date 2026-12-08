@@ -1,3 +1,4 @@
+// Agent akışlarının isteğe bağlı canlı denemesi. Açıkça istenmeden ağa bağlanmaz.
 import { pathToFileURL } from 'node:url';
 export async function runAgentLiveSmoke(env = process.env, write = console.log) {
   if (env.AI_AGENTS_LIVE_SMOKE !== 'true') { write('SKIP: set AI_AGENTS_LIVE_SMOKE=true for real Ollama agent acceptance. No network request was made.'); return { skipped: true }; }

@@ -1,3 +1,4 @@
+// Yerel ses ve PDF canlı tarayıcı testleri.
 import { test, expect, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 

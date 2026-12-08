@@ -1,3 +1,4 @@
+// Yapay zekâ işlemlerinin ölçümü. Soru, cevap veya gizli bilgi saklanmaz; yalnızca teknik değerler tutulur.
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Security.Claims;
@@ -35,6 +36,7 @@ public sealed partial class QualityTelemetry : IDisposable
         listener = new ActivityListener { ShouldListenTo = source => ReferenceEquals(source, Source), Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded };
         ActivitySource.AddActivityListener(listener);
     }
+    // Bir ölçüm başlatır; bırakıldığında (Dispose) kayıt tamamlanır.
     public QualityTrace? Begin(string operation, string component, Guid? execution = null, Guid? user = null)
     {
         if (!options.Enabled) return null;
@@ -62,6 +64,7 @@ public sealed partial class QualityTelemetry : IDisposable
         duration.Record(row.DurationMs, tags); operations.Add(1, tags); if (row.Tokens is int tokens) tokenCount.Add(tokens, tags);
         if (!queue.Writer.TryWrite(row)) Interlocked.Increment(ref dropped);
     }
+    // Bekleyen ölçümleri veritabanına yazar.
     public async Task Flush(IServiceScopeFactory scopes, CancellationToken ct)
     {
         await flushGate.WaitAsync(ct);
@@ -85,6 +88,7 @@ public sealed partial class QualityTelemetry : IDisposable
         }
         finally { flushGate.Release(); }
     }
+    // Süresi dolan ölçümleri siler.
     public static async Task Purge(AppDbContext db, QualityOptions options, DateTimeOffset now, CancellationToken ct)
     {
         await db.Set<QualitySpanRow>().Where(s => s.ExpiresAt <= now).ExecuteDeleteAsync(ct);

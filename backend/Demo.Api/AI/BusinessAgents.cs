@@ -1,3 +1,4 @@
+// Stok agent'ının araç listesi, basit sipariş taslağı agent'ı ve belge araması (RAG) arayüzleri.
 using System.Security.Claims;
 using Demo.Api.Errors;
 using Demo.Api.Services;
@@ -16,6 +17,7 @@ public sealed record OrderDraft(Guid CustomerId, IReadOnlyList<OrderDraftLine> L
     bool Persisted = false, bool RequiresHumanReview = true, Guid? ExecutionId = null);
 
 // Preparation only: no OrderService, EF context, model-generated executable action or persistence dependency.
+// Verilen müşteri ve ürünlerden yalnızca taslak üretir; veritabanına sipariş yazmaz.
 public sealed class OrderDraftAgent(AiToolExecutor authorization, AiExecutionJournal journal)
 {
     public async Task<OrderDraft> Prepare(OrderDraftRequest request, ClaimsPrincipal user, string requestId, CancellationToken ct)
@@ -36,6 +38,7 @@ public sealed class OrderDraftAgent(AiToolExecutor authorization, AiExecutionJou
 // Provider-neutral compatibility boundaries. Phase 11.5 implementations are registered under AI/Knowledge.
 public sealed record RagQuery(string Text, int Limit = 5);
 public sealed record RagPassage(string DocumentId, string Text, double Score);
+// Belge parçalarını arayan bileşenin arayüzü.
 public interface IRagRetriever
 {
     // Implementation must enforce current-user document access BEFORE ranking and returning passages.

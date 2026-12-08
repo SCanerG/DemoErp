@@ -1,3 +1,4 @@
+// İş akışı onayının canlı denemesi.
 import { pathToFileURL } from 'node:url';
 export async function runWorkflowLiveSmoke(env = process.env, write = console.log) {
   if (env.AI_WORKFLOW_LIVE_SMOKE !== 'true') { write('SKIP: set AI_WORKFLOW_LIVE_SMOKE=true. No network request was made.'); return { skipped: true }; }
