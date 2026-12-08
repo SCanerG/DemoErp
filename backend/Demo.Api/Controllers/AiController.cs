@@ -1,5 +1,6 @@
 // Yapay zekâ sohbet uç noktaları: durum, model ısıtma, sohbet, geçmiş.
 using Demo.Api.AI;
+using Demo.Api.AI.Cluster;
 using Demo.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +11,14 @@ namespace Demo.Api.Controllers;
 public sealed class AiController(AiAssistantService assistant, AiConversationStore conversations, AiExecutionJournal journal, OrderDraftAgent drafts) : ControllerBase
 {
     [HttpGet("status")]
-    public ActionResult<AiStatus> Status() => Ok(assistant.Status());
+    public async Task<ActionResult<AiStatus>> Status([FromServices] ClusterOptions cluster, [FromServices] AiJobQueue queue, CancellationToken ct)
+    {
+        var status = assistant.Status();
+        if (!cluster.Enabled) return Ok(status with { Thinking = status.GpuInference });
+        // Kümede seçenekler isteği karşılayan bilgisayara göre değil, açık olan bütün bilgisayarlara göre belirlenir.
+        var online = (await queue.Nodes(ct)).Where(n => n.Online).ToList();
+        return Ok(status with { Cluster = true, GpuInference = online.Any(n => n.Gpu), Thinking = online.Any(n => n.AcceptThink) });
+    }
     // Live chat warm-up: loads the local model for the chosen processor so the first question does not wait for it.
     [HttpPost("warm"), RequestSizeLimit(200)]
     public async Task<IActionResult> Warm(AiWarmRequest request, [FromServices] OllamaModelClient ollama, CancellationToken ct)

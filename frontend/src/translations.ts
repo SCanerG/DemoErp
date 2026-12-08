@@ -1116,3 +1116,20 @@ Object.assign(translations, {
 Object.assign(translations, {
   'graphics card unavailable': 'ekran kartı kullanılamadı, işlemciyle yanıtlandı',
 });
+
+// Çoklu bilgisayar sırası.
+Object.assign(translations, {
+  'In the queue': 'Sıradasın', 'Questions ahead of you': 'Önündeki soru', 'Estimated wait': 'Tahmini bekleme',
+  'Waiting for a free computer': 'Boş bilgisayar bekleniyor', 'Computer': 'Bilgisayar', 'Computers': 'Bilgisayarlar',
+  'Offline': 'Kapalı', 'Busy': 'Meşgul', 'Idle': 'Boşta', 'Fast questions': 'Hızlı sorular', 'Thinking mode': 'Düşünme modu',
+});
+const clusterErrors: Record<string, [string, string]> = {
+  clusterNoServer: ['No computer is online to answer right now.', 'Şu anda cevap verebilecek açık bir bilgisayar yok.'],
+  clusterNoThinkServer: ['The thinking computer is offline. Choose another mode.', 'Düşünme bilgisayarı kapalı. Başka bir mod seçin.'],
+  clusterUserLimit: ['You already have three questions waiting.', 'Zaten bekleyen üç sorunuz var.'],
+  clusterQueueFull: ['The queue is full. Try again shortly.', 'Sıra dolu. Kısa süre sonra tekrar deneyin.'],
+  clusterJobFailed: ['The question could not be answered. Ask again.', 'Soru cevaplanamadı. Tekrar sorun.'],
+  clusterJobNotFound: ['The question was not found. Ask again.', 'Soru kaydı bulunamadı. Tekrar sorun.'],
+  clusterDisabled: ['Multi computer mode is off.', 'Çoklu bilgisayar modu kapalı.'],
+};
+for (const [code, [en, tr]] of Object.entries(clusterErrors)) { businessEnglish[code] = en; translations[code] = tr; }

@@ -75,6 +75,10 @@ builder.Services.AddScoped<Demo.Api.AI.AiExecutionJournal>();
 builder.Services.AddHostedService<Demo.Api.AI.AiRetentionWorker>();
 builder.Services.AddScoped<Demo.Api.AI.AiToolExecutor>();
 builder.Services.AddScoped<Demo.Api.AI.AiAssistantService>();
+// Çoklu bilgisayar sırası (Cluster:Enabled kapalıyken hiçbir şey yapmaz).
+builder.Services.AddSingleton(sp => Demo.Api.AI.Cluster.ClusterOptions.Read(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<Demo.Api.AI.AiAssistantOptions>().OllamaGpuEndpoint.Length > 0));
+builder.Services.AddScoped<Demo.Api.AI.Cluster.AiJobQueue>();
+builder.Services.AddHostedService<Demo.Api.AI.Cluster.ClusterWorker>();
 builder.Services.AddScoped<Demo.Api.AI.Agents.AgentRunStore>();
 builder.Services.AddScoped<Demo.Api.AI.Agents.InventoryAnalysisAgent>();
 builder.Services.AddScoped<Demo.Api.AI.Agents.SalesAnalysisAgent>();

@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorText } from '../api';
+import { followJob, jobText, submitJob, type AiJob } from '../aiQueue';
 import { t } from '../i18n';
 import { AiResponseText } from '../AiResponseText';
 import { FactsView, type Fact } from './FactsView';
@@ -13,7 +14,11 @@ import { waveFromRecording } from './VoiceControls';
 type Answer = { answer: string; responseKind?: string; compute?: Compute | null; sources: { name: string; label: string; reportPath: string; parameters?: Record<string, unknown> }[]; facts?: Fact[] | null };
 type Compute = 'cpu' | 'gpu';
 type Mode = Compute | 'think';
-type Turn = { question: string; answer?: Answer; error?: string; seconds?: number; compute: Mode };
+type Turn = { question: string; answer?: Answer; error?: string; seconds?: number; compute: Mode; node?: string | null };
+type Node = { name: string; priority: number; fast: boolean; think: boolean; online: boolean; running: number };
+// Sayfa yenilenirse bekleyen soruya yeniden bağlanmak için tarayıcıda saklanan bilgi.
+const pendingKey = 'demoerp.local-chat.pending';
+type Pending = { job: AiJob; question: string; compute: Mode; started: number };
 // Düşünme modunda ekranda gösterilen "çağrılan fonksiyon" satırını üretir.
 const callText = (source: Answer['sources'][number]) => `${source.name}(${Object.entries(source.parameters ?? {})
   .filter(([, value]) => value !== null && value !== false).map(([key, value]) => `${key}: ${String(value).slice(0, key.endsWith('Date') ? 10 : 60)}`).join(', ')})`;
@@ -24,7 +29,10 @@ type Mic = { stream: MediaStream; context: AudioContext; timer: number; recorder
 /** Voice in, written answer out: Whisper and the configured local model, with the verified report rows on screen. */
 export function LocalVoiceChat() {
   const local = useQuery({ queryKey: ['local-interaction-status'], queryFn: ({ signal }) => api<{ transcription: boolean }>('/ai/local/status', { signal }, 'json', false), retry: false, staleTime: 15000 });
-  const ai = useQuery({ queryKey: ['ai-status'], queryFn: ({ signal }) => api<{ available: boolean; provider?: string; gpuInference?: boolean }>('/ai/status', { signal }), retry: false });
+  const ai = useQuery({ queryKey: ['ai-status'], queryFn: ({ signal }) => api<{ available: boolean; provider?: string; gpuInference?: boolean; cluster?: boolean; thinking?: boolean }>('/ai/status', { signal }), retry: false });
+  const cluster = !!ai.data?.cluster;
+  const nodes = useQuery({ queryKey: ['ai-cluster-nodes'], enabled: cluster, refetchInterval: 5000, queryFn: ({ signal }) => api<Node[]>('/ai/jobs/nodes', { signal }, 'json', false), retry: false });
+  const [queued, setQueued] = useState<AiJob>();
   const [phase, setPhase] = useState<Phase>('idle');
   const [turns, setTurns] = useState<Turn[]>([]);
   const [typed, setTyped] = useState('');
@@ -125,15 +133,50 @@ export function LocalVoiceChat() {
     const started = Date.now();
     const processor = ai.data?.gpuInference ? computeRef.current : 'cpu';
     setTurns(previous => [...previous.slice(-19), { question, compute: processor }]);
+    const request = { message: question, language: 'tr', compute: processor === 'cpu' ? 'cpu' : 'gpu', think: processor === 'think' };
     try {
-      const answer = await api<Answer>('/ai/chat', { method: 'POST', body: JSON.stringify({ message: question, language: 'tr', compute: processor === 'cpu' ? 'cpu' : 'gpu', think: processor === 'think' }), signal: controller.signal });
-      setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? { ...turn, answer, seconds: Math.round((Date.now() - started) / 1000) } : turn));
+      if (!cluster) finish(await api<Answer>('/ai/chat', { method: 'POST', body: JSON.stringify(request), signal: controller.signal }), started);
+      else {
+        const job = await submitJob(request, controller.signal);
+        sessionStorage.setItem(pendingKey, JSON.stringify({ job, question, compute: processor, started } satisfies Pending));
+        await follow(job, controller, started);
+      }
     } catch (err) {
-      if (!controller.signal.aborted) setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? { ...turn, error: errorText(err) } : turn));
+      fail(err, controller);
     } finally {
       if (busy.current === controller) busy.current = undefined;
+      setQueued(undefined);
     }
   }
+
+  const finish = (answer: Answer, started: number, node?: string | null) =>
+    setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? { ...turn, answer, node, seconds: Math.round((Date.now() - started) / 1000) } : turn));
+  const fail = (err: unknown, controller: AbortController) => {
+    if (controller.signal.aborted) sessionStorage.removeItem(pendingKey);
+    else setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? { ...turn, error: errorText(err) } : turn));
+  };
+  async function follow(job: AiJob, controller: AbortController, started: number) {
+    const result = await followJob<Answer>(job, controller.signal, current => {
+      setQueued(current);
+      if (current.state !== 'queued' && current.state !== 'running') sessionStorage.removeItem(pendingKey);
+    });
+    finish(result.response, started, result.node);
+  }
+
+  // Sayfa yenilendiyse bekleyen soru kaybolmaz.
+  const resumed = useRef(false);
+  useEffect(() => {
+    const saved = sessionStorage.getItem(pendingKey);
+    if (!cluster || resumed.current || !saved) return;
+    resumed.current = true;
+    const pending = JSON.parse(saved) as Pending;
+    const controller = new AbortController();
+    busy.current = controller;
+    move('thinking');
+    setTurns([{ question: pending.question, compute: pending.compute }]);
+    follow(pending.job, controller, pending.started).catch(err => { sessionStorage.removeItem(pendingKey); fail(err, controller); })
+      .finally(() => { if (busy.current === controller) { busy.current = undefined; move('idle'); } setQueued(undefined); });
+  }, [cluster]);
 
   async function start() {
     setError('');
@@ -180,19 +223,19 @@ export function LocalVoiceChat() {
           <span className="text-sm font-semibold">{t(active ? 'Stop listening' : 'Start listening')}</span>
         </button>
         {ai.data?.gpuInference && <div role="radiogroup" aria-label={t('Processor for the local model')} className="flex flex-wrap justify-center gap-2">
-          {(['cpu', 'gpu', 'think'] as const).map(value => <button key={value} type="button" role="radio" aria-checked={compute === value} disabled={phase === 'thinking' || phase === 'transcribing'}
+          {(['cpu', 'gpu', 'think'] as const).map(value => <button key={value} type="button" role="radio" aria-checked={compute === value} disabled={phase === 'thinking' || phase === 'transcribing' || value === 'think' && cluster && !ai.data?.thinking}
             onClick={() => choose(value)} className={`rounded-lg border px-3 py-1.5 text-sm ${compute === value ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-200 hover:bg-slate-50'}`}>
             {t(modeLabel[value])}</button>)}
         </div>}
         <p role="status" data-local-phase={phase} className="min-h-6 text-base font-medium text-slate-700">
-          {label && t(label)}{(phase === 'transcribing' || phase === 'thinking') && ` · ${elapsed} ${t('s')}`}</p>
+          {phase === 'thinking' && queued ? jobText(queued) : label && t(label)}{(phase === 'transcribing' || phase === 'thinking') && ` · ${elapsed} ${t('s')}`}</p>
       </div>
       <div className="flex-1 space-y-3 overflow-y-auto rounded-lg border border-slate-100 p-3" style={{ maxHeight: '60vh' }}>
         {!turns.length && <p className="py-8 text-center text-sm text-slate-500">{t('Your questions and the written answers appear here.')}</p>}
         {turns.map((turn, index) => <div key={index} className="space-y-2">
           <p className="ml-8 rounded-lg bg-slate-100 p-3" data-local-line="user"><span className="mb-1 block text-xs font-semibold text-slate-500">{t('You')}</span>{turn.question}</p>
           {turn.answer && <div className="mr-8 space-y-3 rounded-lg bg-sky-50 p-3" data-local-line="assistant">
-            <span className="block text-xs font-semibold text-slate-500">{t('Assistant')} · {t(modeLabel[turn.answer.compute === 'cpu' ? 'cpu' : turn.compute])}{turn.compute !== 'cpu' && turn.answer.compute === 'cpu' && ` (${t('graphics card unavailable')})`}{turn.seconds !== undefined && ` · ${turn.seconds} ${t('s')}`}</span>
+            <span className="block text-xs font-semibold text-slate-500">{t('Assistant')} · {t(modeLabel[turn.answer.compute === 'cpu' ? 'cpu' : turn.compute])}{turn.compute !== 'cpu' && turn.answer.compute === 'cpu' && ` (${t('graphics card unavailable')})`}{turn.node && ` · ${t('Computer')}: ${turn.node}`}{turn.seconds !== undefined && ` · ${turn.seconds} ${t('s')}`}</span>
             {turn.compute === 'think' && <span className="mb-2 block rounded-lg bg-slate-50 p-2 text-xs text-slate-500">{turn.answer.sources.length === 0 ? t('No data was read for this answer.')
               : <><span className="block font-semibold">{t('Functions called')}</span>{turn.answer.sources.map((source, i) => <code key={i} className="block break-all">{callText(source)}</code>)}</>}</span>}
             <AiResponseText text={turn.answer.answer} />
@@ -210,6 +253,10 @@ export function LocalVoiceChat() {
       {error && <p role="alert" className="error-box">{error}</p>}
     </section>
     <aside className="space-y-6">
+      {cluster && <section className="panel space-y-2 text-sm"><h2 className="font-semibold">{t('Computers')}</h2>
+        <ul className="space-y-2">{nodes.data?.map(node => <li key={node.name} className="rounded-lg bg-slate-50 p-3">
+          <span className="font-semibold">{node.name}</span> · {t(!node.online ? 'Offline' : node.running ? 'Busy' : 'Idle')}
+          <span className="block text-xs text-slate-500">{[node.fast && t('Fast questions'), node.think && t('Thinking mode')].filter(Boolean).join(' · ')}</span></li>)}</ul></section>}
       <section className="panel space-y-3"><h2 className="font-semibold">{t('Try asking')}</h2>
         <ul className="space-y-2 text-sm">{['How much did we sell this month?', 'How much is our America order?', 'Which products are running low on stock?', 'How many orders are waiting for confirmation?']
           .map(example => <li key={example} className="rounded-lg bg-slate-50 p-3">“{t(example)}”</li>)}</ul></section>

@@ -9,7 +9,7 @@ public sealed record AiChatRequest(string Message, string Language, Guid? Conver
 public sealed record AiSource(string Type, string Name, string Label, JsonElement Parameters, string ReportPath);
 // Sohbet cevabı: metin, kullanılan kaynaklar, doğrulanmış veriler ve hangi işlemcinin kullanıldığı.
 public sealed record AiChatResponse(string Answer, string Language, DateTimeOffset GeneratedAtUtc, List<AiSource> Sources, string RequestId, Guid? ConversationId = null, Guid? ExecutionId = null, bool IsMock = false, string ResponseKind = "model", List<AiToolResult>? Facts = null, string? Compute = null);
-public sealed record AiStatus(bool Enabled, bool Configured, bool Available, string Provider = "OpenAI", bool IsMock = false, int RetentionDays = 7, bool GpuInference = false);
+public sealed record AiStatus(bool Enabled, bool Configured, bool Available, string Provider = "OpenAI", bool IsMock = false, int RetentionDays = 7, bool GpuInference = false, bool Cluster = false, bool Thinking = false);
 public sealed record AiToolDefinition(string Name, string Description, string Schema, string Policy, string Label, string ReportPath, AiToolAccess Access = AiToolAccess.ReadOnly);
 public sealed record AiToolCall(string Id, string Name, string Arguments);
 public sealed record AiModelMessage(string Role, string Text, IReadOnlyList<AiToolCall>? Calls = null, string? CallId = null);
