@@ -36,13 +36,25 @@ export async function followJob<T>(job: AiJob, signal: AbortSignal, onStatus: (j
       onStatus(current);
       if (current.state === 'done') return { response: current.response as T, node: current.node };
       if (current.state === 'failed' || current.state === 'cancelled') throw new ApiError(503, { code: current.error ?? 'clusterJobFailed' });
-      // Ara sonuç gelmeye başladıysa (akan yorum) daha sık sorulur.
-      await wait(current.state === 'running' && current.response ? 400 : 1000, signal);
+      await wait(1000, signal);
       current = await retrying(() => api<AiJob>(`/ai/jobs/${job.id}`, { signal }), signal);
     }
   } catch (error) {
     if (signal.aborted) void api(`/ai/jobs/${job.id}`, { method: 'DELETE' }, 'json', false).catch(() => { });
     throw error;
+  }
+}
+
+// İş bittikten sonra yapay zekâ yorumu sıra dışında yazılır. İşin satırı yarım saniyede bir okunur,
+// yorum bitince (commentaryPending false) durur. Süre sınırı yoktur; sayfadan çıkınca signal ile kesilir.
+export async function followCommentary<T extends { commentaryPending?: boolean }>(id: string, signal: AbortSignal, onUpdate: (value: T) => void) {
+  for (; ;) {
+    await wait(500, signal);
+    const job = await retrying(() => api<AiJob>(`/ai/jobs/${id}`, { signal }, 'json', false), signal);
+    const value = job.response as T | undefined;
+    if (!value) return;
+    onUpdate(value);
+    if (!value.commentaryPending) return;
   }
 }
 

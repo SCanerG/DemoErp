@@ -6,17 +6,21 @@ using Demo.Api.Errors;
 
 namespace Demo.Api.AI;
 
-// Bir istek boyunca ara sonuçları dışarı verir. Küme işçisi veritabanına, akış uç noktası tarayıcıya yazar.
-// Kimse dinlemiyorsa (Publish null) yorum yine üretilir ve yalnız son cevapta görünür.
+// Yorum, sohbet cevabından sonra ve sıra dışında yazılır. Sohbet akışı yorum gereken cevabı burada bırakır;
+// çağıran taraf (küme işçisi veya akış uç noktası) önce veriyi teslim eder, sonra yorumu ayrıca üretir.
+// Deferred false ise (düz /ai/chat) yorum hiç istenmez.
 public sealed class AiProgress
 {
-    public Func<AiChatResponse, Task>? Publish { get; set; }
+    public bool Deferred { get; set; }
+    public AiCommentaryWork? Pending { get; set; }
 }
+// Yorum için gereken her şey: veriyle teslim edilmiş cevap, soru, doğrulanmış veri ve kullanılan işlemci.
+public sealed record AiCommentaryWork(AiChatResponse Response, string Question, IReadOnlyList<AiToolResult> Facts, string? Compute);
 
 public static class AiCommentary
 {
-    // Yorumun en fazla süresi. Veri zaten ekranda olduğu için yorum gecikirse veya hata verirse sadece gösterilmez.
-    public static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
+    // Süre sınırı yoktur: veri zaten teslim edildi, kullanıcı yorumu bekleyebilir ya da yeni soru sorabilir.
+    // Yorumun boyu num_predict ile sınırlıdır, bu yüzden üretim kendiliğinden biter.
     private static readonly TimeSpan PublishEvery = TimeSpan.FromMilliseconds(350);
 
     // Modele verilen talimat. Yorumun üslubunu değiştirmek için ilk bakılacak yer burasıdır.
@@ -62,24 +66,24 @@ public static class AiCommentary
         if (final) AiSummarySemantics.Validate(text, facts, style);
     }
 
-    // Veriyi hemen yayınlar, sonra yorumu akış hâlinde üretip doğrular. Yorum olmazsa cevap yorumsuz döner.
-    public static async Task<(AiChatResponse Response, int Tokens)> Add(AiChatResponse response, string question, IReadOnlyList<AiToolResult> facts,
-        OllamaModelClient ollama, AiProgress? progress, string apiKey, ILogger logger, CancellationToken ct)
+    // Yorumu akış hâlinde üretip doğrular. Ara metinler publish ile verilir; dönen cevapta CommentaryPending false'tur.
+    // Yorum olmazsa (model kapalı, uydurma sayı) cevap yorumsuz döner; veri hiçbir zaman kaybolmaz.
+    public static async Task<AiChatResponse> Run(AiCommentaryWork work, OllamaModelClient ollama, string apiKey, ILogger logger,
+        Func<AiChatResponse, Task>? publish, CancellationToken ct)
     {
-        var publish = progress?.Publish;
-        if (publish is not null) await publish(response with { CommentaryPending = true });
-        var verified = JsonSerializer.Serialize(facts, AiAssistantService.Json);
+        var response = work.Response with { CommentaryPending = true };
+        OllamaCompute.Current = work.Compute;
+        var verified = JsonSerializer.Serialize(work.Facts, AiAssistantService.Json);
         object[] messages = [
             new { role = "system", content = Instructions(response.Language) },
-            new { role = "user", content = JsonSerializer.Serialize(new { question, reportData = JsonSerializer.Deserialize<JsonElement>(verified) }, AiAssistantService.Json) }
+            new { role = "user", content = JsonSerializer.Serialize(new { question = work.Question, reportData = JsonSerializer.Deserialize<JsonElement>(verified) }, AiAssistantService.Json) }
         ];
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(Limit);
         var shown = "";
         var clock = Stopwatch.StartNew();
+        var done = response with { CommentaryPending = false };
         try
         {
-            var (text, tokens) = await ollama.Stream(messages, async partial =>
+            var (text, _) = await ollama.Stream(messages, async partial =>
             {
                 var settled = Clean(Settled(partial));
                 if (settled.Length == 0 || settled == shown) return;
@@ -87,17 +91,17 @@ public static class AiCommentary
                 Validate(settled, verified, response.Language, final: false);
                 if (publish is null || clock.Elapsed < PublishEvery) return;
                 shown = settled; clock.Restart();
-                await publish(response with { Commentary = settled, CommentaryPending = true });
-            }, limit.Token);
+                await publish(response with { Commentary = settled });
+            }, ct);
             text = Clean(text);
-            if (text.Length < 10 || AiOutputValidator.ContainsSecret(text, apiKey)) return (response, tokens);
+            if (text.Length < 10 || AiOutputValidator.ContainsSecret(text, apiKey)) return done;
             Validate(text, verified, response.Language, final: true);
-            return (response with { Commentary = text }, tokens);
+            return done with { Commentary = text };
         }
         catch (Exception ex) when (!ct.IsCancellationRequested && ex is BusinessException or HttpRequestException or JsonException or OperationCanceledException or IOException)
         {
             logger.LogInformation("AI commentary skipped: {Reason} {Failure}", ex.GetType().Name, (ex as AiProviderException)?.ValidationFailure);
-            return (response, 0);
+            return done;
         }
     }
 }

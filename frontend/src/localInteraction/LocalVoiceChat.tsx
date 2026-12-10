@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, apiLines, errorText } from '../api';
-import { followJob, jobText, submitJob, type AiJob } from '../aiQueue';
+import { followCommentary, followJob, jobText, submitJob, type AiJob } from '../aiQueue';
 import { t } from '../i18n';
 import { AiResponseText } from '../AiResponseText';
 import { FactsView, type Fact } from './FactsView';
@@ -15,13 +15,13 @@ type Answer = { answer: string; responseKind?: string; compute?: Compute | null;
 type Compute = 'cpu' | 'gpu';
 type Mode = Compute | 'think';
 // dataSeconds: rapor verisinin ekrana geldiği an; seconds: yorum dahil toplam süre.
-type Turn = { question: string; answer?: Answer; error?: string; seconds?: number; dataSeconds?: number; compute: Mode; node?: string | null; heard?: Heard };
+type Turn = { key: string; question: string; answer?: Answer; error?: string; seconds?: number; dataSeconds?: number; compute: Mode; node?: string | null; heard?: Heard };
 // Ses tanıma sonucu: hangi işlemcide ve kaç milisaniyede yazıya çevrildiği.
 type Heard = { text: string; milliseconds: number; compute: Compute; gpuFallback?: boolean; node?: string | null };
 type Node = { name: string; priority: number; fast: boolean; think: boolean; online: boolean; running: number };
 // Sayfa yenilenirse bekleyen soruya yeniden bağlanmak için tarayıcıda saklanan bilgi.
 const pendingKey = 'demoerp.local-chat.pending';
-type Pending = { job: AiJob; question: string; compute: Mode; started: number };
+type Pending = { job: AiJob; question: string; compute: Mode; started: number; key?: string };
 // Düşünme modunda ekranda gösterilen "çağrılan fonksiyon" satırını üretir.
 const callText = (source: Answer['sources'][number]) => `${source.name}(${Object.entries(source.parameters ?? {})
   .filter(([, value]) => value !== null && value !== false).map(([key, value]) => `${key}: ${String(value).slice(0, key.endsWith('Date') ? 10 : 60)}`).join(', ')})`;
@@ -65,7 +65,9 @@ export function LocalVoiceChat() {
   const bottom = useRef<HTMLDivElement>(null);
   const move = (value: Phase) => { phaseRef.current = value; setPhase(value); };
 
-  useEffect(() => () => stop(), []);
+  // Arka planda akan yorumlar: yeni soru onları durdurmaz, yalnız sayfadan çıkınca kapanır.
+  const background = useRef(new Set<AbortController>());
+  useEffect(() => () => { stop(); background.current.forEach(controller => controller.abort()); }, []);
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [turns]);
   useEffect(() => {
     if (phase !== 'transcribing' && phase !== 'thinking') return;
@@ -137,49 +139,74 @@ export function LocalVoiceChat() {
   }
 
   // Soruyu seçili modla sunucuya gönderir; cevabı ve süreyi listeye ekler.
+  // Rapor verisi gelince soru biter ve yeni soru sorulabilir; yapay zekâ yorumu arka planda akmaya devam eder.
   async function ask(question: string, heard?: Heard) {
     const controller = new AbortController();
     busy.current = controller;
     move('thinking');
     setError('');
     const started = Date.now();
+    const key = crypto.randomUUID();
     const processor = ai.data?.gpuInference ? computeRef.current : 'cpu';
-    setTurns(previous => [...previous.slice(-19), { question, compute: processor, heard }]);
+    setTurns(previous => [...previous.slice(-19), { key, question, compute: processor, heard }]);
     // Düşünme modu kendi cevabını yazar; diğer modlarda rapor verisinin altına kısa yapay zekâ yorumu istenir.
     const request = { message: question, language: 'tr', compute: processor === 'cpu' ? 'cpu' : 'gpu', think: processor === 'think', commentary: processor !== 'think' };
     try {
-      if (!cluster) finish(await apiLines<Answer>('/ai/chat/stream', { method: 'POST', body: JSON.stringify(request), signal: controller.signal },
-        partial => { if (partial.commentaryPending) show(partial, started); }), started);
+      if (!cluster) await streamed(request, controller, key, started);
       else {
         const job = await submitJob(request, controller.signal);
-        sessionStorage.setItem(pendingKey, JSON.stringify({ job, question, compute: processor, started } satisfies Pending));
-        await follow(job, controller, started);
+        sessionStorage.setItem(pendingKey, JSON.stringify({ job, question, compute: processor, started, key } satisfies Pending));
+        await follow(job, controller, started, key);
       }
     } catch (err) {
-      fail(err, controller);
+      fail(err, controller, key);
     } finally {
       if (busy.current === controller) busy.current = undefined;
       setQueued(undefined);
     }
   }
 
-  const finish = (answer: Answer, started: number, node?: string | null) =>
-    setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? { ...turn, answer, node, seconds: Math.round((Date.now() - started) / 1000) } : turn));
-  // Ara sonuç: rapor verisi geldi, yorum hâlâ yazılıyor. İlk geldiği an "veri süresi" olarak saklanır.
-  const show = (answer: Answer, started: number, node?: string | null) =>
-    setTurns(previous => previous.map((turn, i) => i === previous.length - 1
-      ? { ...turn, answer, node: node ?? turn.node, dataSeconds: turn.dataSeconds ?? Math.round((Date.now() - started) / 1000) } : turn));
-  const fail = (err: unknown, controller: AbortController) => {
+  const update = (key: string, change: (turn: Turn) => Turn) => setTurns(previous => previous.map(turn => turn.key === key ? change(turn) : turn));
+  const since = (started: number) => Math.round((Date.now() - started) / 1000);
+  // Cevap (veya akan yorumun yeni hâli) geldi. Yorum bekleniyorsa ilk an veri süresidir; yorum bitince toplam süre yazılır.
+  const finish = (key: string, answer: Answer, started: number, node?: string | null) => update(key, turn => ({ ...turn, answer, node: node ?? turn.node,
+    dataSeconds: turn.dataSeconds ?? (answer.commentaryPending ? since(started) : undefined), seconds: answer.commentaryPending ? turn.seconds : since(started) }));
+  // Yorum gelmeyecekse "yazılıyor" durumu kapatılır; veri olduğu gibi kalır.
+  const settle = (key: string, started: number) => update(key, turn => turn.answer?.commentaryPending
+    ? { ...turn, answer: { ...turn.answer, commentaryPending: false }, seconds: since(started) } : turn);
+  const fail = (err: unknown, controller: AbortController, key: string) => {
     if (controller.signal.aborted) sessionStorage.removeItem(pendingKey);
-    else setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? { ...turn, error: errorText(err) } : turn));
+    else update(key, turn => ({ ...turn, error: errorText(err) }));
   };
-  async function follow(job: AiJob, controller: AbortController, started: number) {
+
+  // Küme kapalıyken: tek bağlantı, ilk satır veri, sonrakiler akan yorum.
+  function streamed(request: Record<string, unknown>, controller: AbortController, key: string, started: number) {
+    return new Promise<void>((resolve, reject) => {
+      let first = true;
+      apiLines<Answer>('/ai/chat/stream', { method: 'POST', body: JSON.stringify(request), signal: controller.signal }, item => {
+        finish(key, item, started);
+        if (!first) return;
+        first = false;
+        if (item.commentaryPending) background.current.add(controller);
+        resolve();
+      }).then(() => resolve(), err => { if (first) reject(err); else settle(key, started); })
+        .finally(() => background.current.delete(controller));
+    });
+  }
+
+  async function follow(job: AiJob, controller: AbortController, started: number, key: string) {
     const result = await followJob<Answer>(job, controller.signal, current => {
       setQueued(current);
-      if (current.state === 'running' && (current.response as Answer | undefined)?.commentaryPending) show(current.response as Answer, started, current.node);
       if (current.state !== 'queued' && current.state !== 'running') sessionStorage.removeItem(pendingKey);
     });
-    finish(result.response, started, result.node);
+    finish(key, result.response, started, result.node);
+    if (!result.response.commentaryPending) return;
+    // İş bitti, sıra serbest; yorum bitmiş işin satırından ayrıca okunur.
+    const watcher = new AbortController();
+    background.current.add(watcher);
+    followCommentary<Answer>(job.id, watcher.signal, value => finish(key, value, started))
+      .catch(() => { if (!watcher.signal.aborted) settle(key, started); })
+      .finally(() => { background.current.delete(watcher); settle(key, started); });
   }
 
   // Sayfa yenilendiyse bekleyen soru kaybolmaz.
@@ -192,8 +219,9 @@ export function LocalVoiceChat() {
     const controller = new AbortController();
     busy.current = controller;
     move('thinking');
-    setTurns([{ question: pending.question, compute: pending.compute }]);
-    follow(pending.job, controller, pending.started).catch(err => { sessionStorage.removeItem(pendingKey); fail(err, controller); })
+    const key = pending.key ?? crypto.randomUUID();
+    setTurns([{ key, question: pending.question, compute: pending.compute }]);
+    follow(pending.job, controller, pending.started, key).catch(err => { sessionStorage.removeItem(pendingKey); fail(err, controller, key); })
       .finally(() => { if (busy.current === controller) { busy.current = undefined; move('idle'); } setQueued(undefined); });
   }, [cluster]);
 
@@ -252,11 +280,11 @@ export function LocalVoiceChat() {
             {t(speechLabel[value])}</button>)}
         </div>}
         <p role="status" data-local-phase={phase} className="min-h-6 text-base font-medium text-slate-700">
-          {phase === 'thinking' && turns.at(-1)?.answer?.commentaryPending ? t('The AI is writing a commentary on the report') : phase === 'thinking' && queued ? jobText(queued) : label && t(label)}{(phase === 'transcribing' || phase === 'thinking') && ` · ${elapsed} ${t('s')}`}</p>
+          {phase === 'thinking' && queued ? jobText(queued) : label && t(label)}{(phase === 'transcribing' || phase === 'thinking') && ` · ${elapsed} ${t('s')}`}</p>
       </div>
       <div className="flex-1 space-y-3 overflow-y-auto rounded-lg border border-slate-100 p-3" style={{ maxHeight: '60vh' }}>
         {!turns.length && <p className="py-8 text-center text-sm text-slate-500">{t('Your questions and the written answers appear here.')}</p>}
-        {turns.map((turn, index) => <div key={index} className="space-y-2">
+        {turns.map(turn => <div key={turn.key} className="space-y-2">
           <p className="ml-8 rounded-lg bg-slate-100 p-3" data-local-line="user"><span className="mb-1 block text-xs font-semibold text-slate-500">{t('You')}{turn.heard && <span data-local-speech={turn.heard.compute}> · {t(speechLabel[turn.heard.compute])}{turn.heard.gpuFallback && ` (${t('graphics card unavailable')})`} · {(turn.heard.milliseconds / 1000).toFixed(1)} {t('s')}{turn.heard.node && ` · ${t('Computer')}: ${turn.heard.node}`}</span>}</span>{turn.question}</p>
           {turn.answer && <div className="mr-8 space-y-3 rounded-lg bg-sky-50 p-3" data-local-line="assistant">
             <span className="block text-xs font-semibold text-slate-500">{t('Assistant')} · {t(modeLabel[turn.answer.compute === 'cpu' ? 'cpu' : turn.compute])}{turn.compute !== 'cpu' && turn.answer.compute === 'cpu' && ` (${t('graphics card unavailable')})`}{turn.node && ` · ${t('Computer')}: ${turn.node}`}{turn.dataSeconds !== undefined && ` · ${t('Data')}: ${turn.dataSeconds} ${t('s')}`}{turn.seconds !== undefined && ` · ${turn.dataSeconds !== undefined ? `${t('Total')}: ` : ''}${turn.seconds} ${t('s')}`}</span>
