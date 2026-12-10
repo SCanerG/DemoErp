@@ -61,6 +61,7 @@ builder.Services.AddScoped<ReportingService>();
 builder.Services.AddSingleton(sp => Demo.Api.AI.AiAssistantOptions.Read(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>().IsDevelopment()));
 builder.Services.AddSingleton<Demo.Api.AI.AiRequestQuota>();
 builder.Services.AddScoped<Demo.Api.AI.AiResponseDiagnostics>();
+builder.Services.AddScoped<Demo.Api.AI.AiProgress>();
 builder.Services.AddHttpClient<Demo.Api.AI.OpenAiModelClient>(client => client.Timeout = Timeout.InfiniteTimeSpan);
 builder.Services.AddHttpClient<Demo.Api.AI.OllamaModelClient>(client => client.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false });
@@ -75,6 +76,10 @@ builder.Services.AddScoped<Demo.Api.AI.AiExecutionJournal>();
 builder.Services.AddHostedService<Demo.Api.AI.AiRetentionWorker>();
 builder.Services.AddScoped<Demo.Api.AI.AiToolExecutor>();
 builder.Services.AddScoped<Demo.Api.AI.AiAssistantService>();
+// Çoklu bilgisayar sırası (Cluster:Enabled kapalıyken hiçbir şey yapmaz).
+builder.Services.AddSingleton(sp => Demo.Api.AI.Cluster.ClusterOptions.Read(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<Demo.Api.AI.AiAssistantOptions>().OllamaGpuEndpoint.Length > 0));
+builder.Services.AddScoped<Demo.Api.AI.Cluster.AiJobQueue>();
+builder.Services.AddHostedService<Demo.Api.AI.Cluster.ClusterWorker>();
 builder.Services.AddScoped<Demo.Api.AI.Agents.AgentRunStore>();
 builder.Services.AddScoped<Demo.Api.AI.Agents.InventoryAnalysisAgent>();
 builder.Services.AddScoped<Demo.Api.AI.Agents.SalesAnalysisAgent>();

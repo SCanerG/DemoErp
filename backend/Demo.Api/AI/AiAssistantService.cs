@@ -10,7 +10,7 @@ using Demo.Api.Services;
 namespace Demo.Api.AI;
 
 public sealed class AiAssistantService(AiAssistantOptions options, IAiModelClient model, AiToolExecutor executor,
-    AiRequestQuota quota, ILogger<AiAssistantService> logger, AiConversationStore conversations, AiExecutionJournal journal, AiResponseDiagnostics diagnostics, OllamaModelClient? ollama = null)
+    AiRequestQuota quota, ILogger<AiAssistantService> logger, AiConversationStore conversations, AiExecutionJournal journal, AiResponseDiagnostics diagnostics, OllamaModelClient? ollama = null, AiProgress? progress = null)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
     // Arayüzün "yapay zekâ kullanılabilir mi" sorusunun cevabı.
@@ -172,6 +172,13 @@ public sealed class AiAssistantService(AiAssistantOptions options, IAiModelClien
                     ? "Yalnızca izinli satış, sipariş ve stok raporlarını okuyabilirim. Bu soru için rapor verisi alınmadı; kayıt değiştiremiyorum."
                     : "I can only read approved sales, order and inventory reports. No report data was retrieved for this question; I cannot change records.";
                 var response = new AiChatResponse(answer!, request.Language, DateTimeOffset.UtcNow, sources, requestId, conversation?.Id, executionId, options.Provider == "Mock", options.Provider=="Mock"?"mock":sources.Count==0||!hasData?"deterministic":turn.ResponseKind, verifiedFacts, OllamaCompute.Choice?.Used);
+                // "Veri hemen, yorum ardından": cevap veriyle hemen döner; yorumu çağıran taraf sıra dışında ayrıca yazdırır.
+                if (request.Commentary && routed is not null && hasData && ollama is not null && options.Provider == "Ollama" && progress?.Deferred == true)
+                {
+                    response = response with { CommentaryPending = true };
+                    progress.Pending = new(response, request.Message.Trim(), verifiedFacts.ToList(), OllamaCompute.Choice?.Used ?? request.Compute,
+                        LocalAdvisor.IsAnalysisQuestion(request.Message), principal);
+                }
                 if (conversation is not null) await conversations.Append(conversation, request.Message.Trim(), response, principal, token);
                 outcome = "success";
                 logger.LogInformation("AI answer execution {ExecutionId} responseKind {ResponseKind}",executionId,response.ResponseKind);

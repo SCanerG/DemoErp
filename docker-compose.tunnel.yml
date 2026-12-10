@@ -1,0 +1,30 @@
+# Genel adres: Cloudflare tüneli ve tek giriş noktası. Anahtar bu dosyada tutulmaz (TUNNEL_TOKEN ortam değişkeni).
+# TUNEL-AC.bat ile başlatılır. Aynı tünel birden fazla bilgisayarda açılacaksa hepsi ortak veritabanı kullanmalıdır.
+services:
+  public-origin:
+    image: caddy:2
+    restart: unless-stopped
+    configs:
+      - source: public_caddyfile
+        target: /etc/caddy/Caddyfile
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    restart: unless-stopped
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      - public-origin
+
+configs:
+  public_caddyfile:
+    content: |
+      :8080 {
+        handle /api/* {
+          reverse_proxy ollama:8080
+        }
+        handle {
+          reverse_proxy frontend:8080
+        }
+      }

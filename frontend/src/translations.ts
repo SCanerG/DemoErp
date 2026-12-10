@@ -1116,3 +1116,30 @@ Object.assign(translations, {
 Object.assign(translations, {
   'graphics card unavailable': 'ekran kartı kullanılamadı, işlemciyle yanıtlandı',
 });
+// Ses tanıma için ayrı CPU/GPU seçimi.
+Object.assign(translations, {
+  'Processor for speech recognition': 'Ses tanıma için işlemci',
+  'Speech on CPU': 'Ses → yazı: işlemci (CPU)',
+  'Speech on GPU': 'Ses → yazı: ekran kartı (GPU)',
+  'AI commentary': 'Yapay zekâ yorumu',
+  'Writing…': 'Yazılıyor…',
+  'Data': 'Veri',
+  'Speech recognition can use the graphics card separately from the model, so each combination can be compared. Every question shows where it was transcribed and how long it took.': 'Ses tanıma, modelden ayrı olarak ekran kartında çalıştırılabilir; böylece her birleşim karşılaştırılabilir. Her soruda sesin nerede ve kaç saniyede yazıya çevrildiği görünür.',
+});
+
+// Çoklu bilgisayar sırası.
+Object.assign(translations, {
+  'In the queue': 'Sıradasın', 'Questions ahead of you': 'Önündeki soru', 'Estimated wait': 'Tahmini bekleme',
+  'Waiting for a free computer': 'Boş bilgisayar bekleniyor', 'Computer': 'Bilgisayar', 'Computers': 'Bilgisayarlar',
+  'Offline': 'Kapalı', 'Busy': 'Meşgul', 'Idle': 'Boşta', 'Fast questions': 'Hızlı sorular', 'Thinking mode': 'Düşünme modu',
+});
+const clusterErrors: Record<string, [string, string]> = {
+  clusterNoServer: ['No computer is online to answer right now.', 'Şu anda cevap verebilecek açık bir bilgisayar yok.'],
+  clusterNoThinkServer: ['The thinking computer is offline. Choose another mode.', 'Düşünme bilgisayarı kapalı. Başka bir mod seçin.'],
+  clusterUserLimit: ['You already have three questions waiting.', 'Zaten bekleyen üç sorunuz var.'],
+  clusterQueueFull: ['The queue is full. Try again shortly.', 'Sıra dolu. Kısa süre sonra tekrar deneyin.'],
+  clusterJobFailed: ['The question could not be answered. Ask again.', 'Soru cevaplanamadı. Tekrar sorun.'],
+  clusterJobNotFound: ['The question was not found. Ask again.', 'Soru kaydı bulunamadı. Tekrar sorun.'],
+  clusterDisabled: ['Multi computer mode is off.', 'Çoklu bilgisayar modu kapalı.'],
+};
+for (const [code, [en, tr]] of Object.entries(clusterErrors)) { businessEnglish[code] = en; translations[code] = tr; }

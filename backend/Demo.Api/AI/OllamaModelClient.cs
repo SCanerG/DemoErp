@@ -46,7 +46,54 @@ public sealed class OllamaModelClient(AiAssistantOptions settings, HttpClient ht
         var tokens = (Count(root, "prompt_eval_count") ?? 0) + (Count(root, "eval_count") ?? 0);
         return (root.GetProperty("message").Clone(), tokens);
     }
-    private bool UsesGpu => OllamaCompute.Current == "gpu" && settings.OllamaGpuEndpoint.Length > 0 && OllamaCompute.Choice?.FellBack != true;
+    // Akışlı düz metin cevabı (araçsız, düşünmesiz): her yeni parçada o ana kadarki metin onText'e verilir.
+    // onText hata fırlatırsa üretim hemen kesilir. Dönen değer: tam metin ve token sayısı.
+    public async Task<(string Text, int Tokens)> Stream(IReadOnlyList<object> messages, Func<string, Task> onText, CancellationToken ct)
+    {
+        if (!settings.Configured || settings.Provider != "Ollama") throw new BusinessException("aiNotConfigured", 503);
+        using var lease = await (gate ?? Knowledge.LocalModelGate.Shared).Enter(ct);
+        var options = Options();
+        options["temperature"] = 0.3; options["num_predict"] = 220;
+        // Yorum için ayrı model ayarlıysa o kullanılır; o bilgisayarda yüklü değilse (404) ana modelle tekrar denenir.
+        var model = settings.CommentaryModel.Length > 0 ? settings.CommentaryModel : settings.Model;
+        var payload = new Dictionary<string, object> {
+            ["model"] = model, ["stream"] = true, ["think"] = false, ["keep_alive"] = "30m", ["options"] = options, ["messages"] = messages
+        };
+        var response = await SendWithFallback(payload, ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound && model != settings.Model)
+        {
+            response.Dispose();
+            logger?.LogWarning("Commentary model {Model} is not installed; using {Fallback}", model, settings.Model);
+            payload["model"] = settings.Model;
+            response = await SendWithFallback(payload, ct);
+        }
+        using var owned = response;
+        if (!response.IsSuccessStatusCode) throw new BusinessException("aiProviderUnavailable", 503);
+        await using var body = await response.Content.ReadAsStreamAsync(ct);
+        using var reader = new StreamReader(body);
+        var text = new System.Text.StringBuilder();
+        var tokens = 0;
+        while (await reader.ReadLineAsync(ct) is { } line)
+        {
+            if (line.Length == 0) continue;
+            using var chunk = JsonDocument.Parse(line);
+            var root = chunk.RootElement;
+            if (root.TryGetProperty("error", out _)) throw new BusinessException("aiProviderUnavailable", 503);
+            if (root.TryGetProperty("message", out var message) && message.TryGetProperty("content", out var content) && content.GetString() is { Length: > 0 } piece)
+            {
+                text.Append(piece);
+                if (text.Length > 4000) break;
+                await onText(text.ToString());
+            }
+            if (root.TryGetProperty("done", out var done) && done.ValueKind == JsonValueKind.True)
+            {
+                tokens = (Count(root, "prompt_eval_count") ?? 0) + (Count(root, "eval_count") ?? 0);
+                break;
+            }
+        }
+        return (text.ToString(), tokens);
+    }
+    private bool UsesGpu =>OllamaCompute.Current == "gpu" && settings.OllamaGpuEndpoint.Length > 0 && OllamaCompute.Choice?.FellBack != true;
     private string Endpoint => UsesGpu ? settings.OllamaGpuEndpoint : settings.OllamaEndpoint;
     // Ekran kartındaki Ollama yanıt vermezse aynı isteği işlemcide dener.
     private async Task<HttpResponseMessage> SendWithFallback(Dictionary<string, object> payload, CancellationToken ct)
