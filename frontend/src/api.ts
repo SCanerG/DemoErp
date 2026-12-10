@@ -20,7 +20,7 @@ const baseUrl = import.meta.env.VITE_API_BASE_URL;
 if (!baseUrl) throw new Error('VITE_API_BASE_URL is required. See .env.example.');
 
 // endSessionOn401 is false for optional, background lookups: only a request the user depends on may end the session.
-export async function api<T>(path: string, options: RequestInit = {}, format: 'json' | 'blob' = 'json', endSessionOn401 = true): Promise<T> {
+async function send(path: string, options: RequestInit, endSessionOn401: boolean): Promise<Response> {
   const session = sessionStore.get();
   const headers = new Headers(options.headers);
   if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
@@ -39,9 +39,42 @@ export async function api<T>(path: string, options: RequestInit = {}, format: 'j
       && session?.accessToken === sessionStore.get()?.accessToken) sessionStore.set(null);
     throw new ApiError(response.status, problem);
   }
+  return response;
+}
+
+export async function api<T>(path: string, options: RequestInit = {}, format: 'json' | 'blob' = 'json', endSessionOn401 = true): Promise<T> {
+  const response = await send(path, options, endSessionOn401);
   if (response.status === 204) return undefined as T;
   if (format === 'blob') return response.blob() as Promise<T>;
   return response.json() as Promise<T>;
+}
+
+// Satır satır JSON (NDJSON) cevabı: her satır bir ara sonuçtur, son satır tam cevaptır.
+// Sunucu akış başladıktan sonra bir hata olursa son satıra {"error": "<kod>"} yazar.
+export async function apiLines<T>(path: string, options: RequestInit, onItem: (item: T) => void): Promise<T> {
+  const response = await send(path, options, true);
+  if (!response.body) throw new Error('Something went wrong. Please try again.');
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  let last: T | undefined;
+  const take = (line: string) => {
+    if (!line.trim()) return;
+    const item = JSON.parse(line) as T & { error?: string };
+    if (typeof item.error === 'string') throw new ApiError(503, { code: item.error });
+    last = item;
+    onItem(item);
+  };
+  for (; ;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    const lines = buffer.split('\n');
+    buffer = lines.pop() ?? '';
+    lines.forEach(take);
+  }
+  take(buffer);
+  if (last === undefined) throw new Error('Something went wrong. Please try again.');
+  return last;
 }
 
 export function errorText(error: unknown): string {

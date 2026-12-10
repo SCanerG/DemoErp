@@ -3,7 +3,7 @@
 // Üç mod vardır: yalnız CPU, CPU + GPU ve CPU + GPU + Düşünme.
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { api, errorText } from '../api';
+import { api, apiLines, errorText } from '../api';
 import { followJob, jobText, submitJob, type AiJob } from '../aiQueue';
 import { t } from '../i18n';
 import { AiResponseText } from '../AiResponseText';
@@ -11,10 +11,11 @@ import { FactsView, type Fact } from './FactsView';
 import { EnergyVad, rootMeanSquare } from './vad';
 import { waveFromRecording } from './VoiceControls';
 
-type Answer = { answer: string; responseKind?: string; compute?: Compute | null; sources: { name: string; label: string; reportPath: string; parameters?: Record<string, unknown> }[]; facts?: Fact[] | null };
+type Answer = { answer: string; responseKind?: string; compute?: Compute | null; sources: { name: string; label: string; reportPath: string; parameters?: Record<string, unknown> }[]; facts?: Fact[] | null; commentary?: string | null; commentaryPending?: boolean };
 type Compute = 'cpu' | 'gpu';
 type Mode = Compute | 'think';
-type Turn = { question: string; answer?: Answer; error?: string; seconds?: number; compute: Mode; node?: string | null; heard?: Heard };
+// dataSeconds: rapor verisinin ekrana geldiği an; seconds: yorum dahil toplam süre.
+type Turn = { question: string; answer?: Answer; error?: string; seconds?: number; dataSeconds?: number; compute: Mode; node?: string | null; heard?: Heard };
 // Ses tanıma sonucu: hangi işlemcide ve kaç milisaniyede yazıya çevrildiği.
 type Heard = { text: string; milliseconds: number; compute: Compute; gpuFallback?: boolean; node?: string | null };
 type Node = { name: string; priority: number; fast: boolean; think: boolean; online: boolean; running: number };
@@ -144,9 +145,11 @@ export function LocalVoiceChat() {
     const started = Date.now();
     const processor = ai.data?.gpuInference ? computeRef.current : 'cpu';
     setTurns(previous => [...previous.slice(-19), { question, compute: processor, heard }]);
-    const request = { message: question, language: 'tr', compute: processor === 'cpu' ? 'cpu' : 'gpu', think: processor === 'think' };
+    // Düşünme modu kendi cevabını yazar; diğer modlarda rapor verisinin altına kısa yapay zekâ yorumu istenir.
+    const request = { message: question, language: 'tr', compute: processor === 'cpu' ? 'cpu' : 'gpu', think: processor === 'think', commentary: processor !== 'think' };
     try {
-      if (!cluster) finish(await api<Answer>('/ai/chat', { method: 'POST', body: JSON.stringify(request), signal: controller.signal }), started);
+      if (!cluster) finish(await apiLines<Answer>('/ai/chat/stream', { method: 'POST', body: JSON.stringify(request), signal: controller.signal },
+        partial => { if (partial.commentaryPending) show(partial, started); }), started);
       else {
         const job = await submitJob(request, controller.signal);
         sessionStorage.setItem(pendingKey, JSON.stringify({ job, question, compute: processor, started } satisfies Pending));
@@ -162,6 +165,10 @@ export function LocalVoiceChat() {
 
   const finish = (answer: Answer, started: number, node?: string | null) =>
     setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? { ...turn, answer, node, seconds: Math.round((Date.now() - started) / 1000) } : turn));
+  // Ara sonuç: rapor verisi geldi, yorum hâlâ yazılıyor. İlk geldiği an "veri süresi" olarak saklanır.
+  const show = (answer: Answer, started: number, node?: string | null) =>
+    setTurns(previous => previous.map((turn, i) => i === previous.length - 1
+      ? { ...turn, answer, node: node ?? turn.node, dataSeconds: turn.dataSeconds ?? Math.round((Date.now() - started) / 1000) } : turn));
   const fail = (err: unknown, controller: AbortController) => {
     if (controller.signal.aborted) sessionStorage.removeItem(pendingKey);
     else setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? { ...turn, error: errorText(err) } : turn));
@@ -169,6 +176,7 @@ export function LocalVoiceChat() {
   async function follow(job: AiJob, controller: AbortController, started: number) {
     const result = await followJob<Answer>(job, controller.signal, current => {
       setQueued(current);
+      if (current.state === 'running' && (current.response as Answer | undefined)?.commentaryPending) show(current.response as Answer, started, current.node);
       if (current.state !== 'queued' && current.state !== 'running') sessionStorage.removeItem(pendingKey);
     });
     finish(result.response, started, result.node);
@@ -244,17 +252,22 @@ export function LocalVoiceChat() {
             {t(speechLabel[value])}</button>)}
         </div>}
         <p role="status" data-local-phase={phase} className="min-h-6 text-base font-medium text-slate-700">
-          {phase === 'thinking' && queued ? jobText(queued) : label && t(label)}{(phase === 'transcribing' || phase === 'thinking') && ` · ${elapsed} ${t('s')}`}</p>
+          {phase === 'thinking' && turns.at(-1)?.answer?.commentaryPending ? t('The AI is writing a commentary on the report') : phase === 'thinking' && queued ? jobText(queued) : label && t(label)}{(phase === 'transcribing' || phase === 'thinking') && ` · ${elapsed} ${t('s')}`}</p>
       </div>
       <div className="flex-1 space-y-3 overflow-y-auto rounded-lg border border-slate-100 p-3" style={{ maxHeight: '60vh' }}>
         {!turns.length && <p className="py-8 text-center text-sm text-slate-500">{t('Your questions and the written answers appear here.')}</p>}
         {turns.map((turn, index) => <div key={index} className="space-y-2">
           <p className="ml-8 rounded-lg bg-slate-100 p-3" data-local-line="user"><span className="mb-1 block text-xs font-semibold text-slate-500">{t('You')}{turn.heard && <span data-local-speech={turn.heard.compute}> · {t(speechLabel[turn.heard.compute])}{turn.heard.gpuFallback && ` (${t('graphics card unavailable')})`} · {(turn.heard.milliseconds / 1000).toFixed(1)} {t('s')}{turn.heard.node && ` · ${t('Computer')}: ${turn.heard.node}`}</span>}</span>{turn.question}</p>
           {turn.answer && <div className="mr-8 space-y-3 rounded-lg bg-sky-50 p-3" data-local-line="assistant">
-            <span className="block text-xs font-semibold text-slate-500">{t('Assistant')} · {t(modeLabel[turn.answer.compute === 'cpu' ? 'cpu' : turn.compute])}{turn.compute !== 'cpu' && turn.answer.compute === 'cpu' && ` (${t('graphics card unavailable')})`}{turn.node && ` · ${t('Computer')}: ${turn.node}`}{turn.seconds !== undefined && ` · ${turn.seconds} ${t('s')}`}</span>
+            <span className="block text-xs font-semibold text-slate-500">{t('Assistant')} · {t(modeLabel[turn.answer.compute === 'cpu' ? 'cpu' : turn.compute])}{turn.compute !== 'cpu' && turn.answer.compute === 'cpu' && ` (${t('graphics card unavailable')})`}{turn.node && ` · ${t('Computer')}: ${turn.node}`}{turn.dataSeconds !== undefined && ` · ${t('Data')}: ${turn.dataSeconds} ${t('s')}`}{turn.seconds !== undefined && ` · ${turn.dataSeconds !== undefined ? `${t('Total')}: ` : ''}${turn.seconds} ${t('s')}`}</span>
             {turn.compute === 'think' && <span className="mb-2 block rounded-lg bg-slate-50 p-2 text-xs text-slate-500">{turn.answer.sources.length === 0 ? t('No data was read for this answer.')
               : <><span className="block font-semibold">{t('Functions called')}</span>{turn.answer.sources.map((source, i) => <code key={i} className="block break-all">{callText(source)}</code>)}</>}</span>}
             <AiResponseText text={turn.answer.answer} />
+            {(turn.answer.commentary || turn.answer.commentaryPending) && <div className="rounded-lg border border-violet-200 bg-white p-3" data-local-commentary={turn.answer.commentaryPending ? 'pending' : 'done'}>
+              <span className="mb-1 block text-xs font-semibold text-violet-700">{t('AI commentary')}</span>
+              <p className="whitespace-pre-line text-slate-800">{turn.answer.commentary || <span className="text-slate-500">{t('Writing…')}</span>}
+                {turn.answer.commentaryPending && <span className="ml-0.5 inline-block animate-pulse text-violet-600" aria-hidden="true">▍</span>}</p>
+            </div>}
             {!!turn.answer.facts?.length && <FactsView facts={turn.answer.facts} />}
           </div>}
           {turn.error && <p role="alert" className="error-box">{turn.error}</p>}

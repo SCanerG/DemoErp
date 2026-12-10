@@ -134,7 +134,8 @@ public sealed class AiJobQueue(AppDbContext db)
             var capacity = Math.Max(1, eligible.Sum(n => n.Capacity));
             wait = Math.Max(1, average[0]) * ((ahead + capacity - 1) / capacity);
         }
-        JsonElement? response = row.State == "done" && row.Response is not null ? JsonSerializer.Deserialize<JsonElement>(row.Response) : null;
+        // Çalışan işte Response ara sonuçtur (rapor verisi ve yazılmakta olan yorum).
+        JsonElement? response = row.State is "done" or "running" && row.Response is not null ? JsonSerializer.Deserialize<JsonElement>(row.Response) : null;
         return new(row.Id, row.State, row.Kind, row.Node, ahead, wait, response, row.Error);
     }
 
@@ -157,7 +158,7 @@ public sealed class AiJobQueue(AppDbContext db)
         var lease = Guid.NewGuid().ToString("N");
         var rows = await Query<ClaimedJob>("""
             UPDATE "AiClusterJobs" SET "State"='running',"Node"={0},"Lease"={1},"LeaseUntil"=now()+interval '30 seconds',
-                   "Attempts"="Attempts"+1,"StartedAt"=now(),"UpdatedAt"=now()
+                   "Attempts"="Attempts"+1,"StartedAt"=now(),"UpdatedAt"=now(),"Response"=NULL
             WHERE "Id" = (
                 SELECT j."Id" FROM "AiClusterJobs" j
                 WHERE (j."State"='queued' OR (j."State"='running' AND j."LeaseUntil"<now()))
@@ -178,6 +179,11 @@ public sealed class AiJobQueue(AppDbContext db)
     public async Task<bool> Renew(ClaimedJob job, CancellationToken ct) => await Execute("""
         UPDATE "AiClusterJobs" SET "LeaseUntil"=now()+interval '30 seconds' WHERE "Id"={0} AND "Lease"={1} AND "State"='running'
         """, ct, job.Id, job.Lease) == 1;
+
+    // Ara sonuç: iş bitmeden gösterilecek cevap. Yalnızca işi hâlâ elinde tutan bilgisayar yazabilir.
+    public Task Progress(ClaimedJob job, string response, CancellationToken ct) => Execute("""
+        UPDATE "AiClusterJobs" SET "Response"={2},"UpdatedAt"=now() WHERE "Id"={0} AND "Lease"={1} AND "State"='running'
+        """, ct, job.Id, job.Lease, response);
 
     // Sonuç yalnızca işi hâlâ elinde tutan bilgisayardan kabul edilir.
     public Task Complete(ClaimedJob job, string response, CancellationToken ct) => Execute("""

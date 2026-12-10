@@ -78,6 +78,9 @@ public sealed class ClusterWorker(IServiceScopeFactory scopes, ClusterOptions no
             var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", job.UserId.ToString()), new Claim("role", job.Role),
                 new Claim("sv", job.SecurityVersion.ToString())], "cluster-queue", "sub", "role"));
             await using var scope = scopes.CreateAsyncScope();
+            // Ara sonuç (önce rapor verisi, sonra akan yorum) işin satırına yazılır; tarayıcı sorarken görür.
+            scope.ServiceProvider.GetRequiredService<AiProgress>().Publish = partial =>
+                With(q => q.Progress(job, JsonSerializer.Serialize(partial, AiAssistantService.Json), cancel.Token));
             var response = await scope.ServiceProvider.GetRequiredService<AiAssistantService>().Chat(request, user, "job-" + job.Id.ToString("N"), cancel.Token);
             await With(q => q.Complete(job, JsonSerializer.Serialize(response, AiAssistantService.Json), stopping));
         }
