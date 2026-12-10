@@ -94,6 +94,41 @@ public sealed class CommentaryTests
         Assert.Equal(work.Response.Answer, result.Answer);
     }
 
+    [Fact]
+    public async Task An_advice_question_reads_more_reports_and_shows_them()
+    {
+        using var transport = new ResponsesTransport(_ => Streamed("Çelik vida ", "en çok satan ürün; ", "stoğunu artırmak ve ", "bu ürünü öne çıkarmak satışları destekler."));
+        var client = new OllamaModelClient(Settings, new HttpClient(transport));
+        var read = new List<string>();
+        var work = Work("Satışlarımızı artırmak için ne önerirsin?") with { Advice = true };
+
+        var result = await AiCommentary.Run(work, client, "", NullLogger.Instance, null, Ct, call => {
+            read.Add(call.Name);
+            AiToolRegistry.Validate(AiToolRegistry.Find(call.Name), call.Arguments);
+            return Task.FromResult(new AiToolResult(call.Name, DateTimeOffset.UtcNow, null, null, "completed", "USD", call.Name == "get_top_products",
+                new List<AiProduct> { new("Çelik vida", 120, 8837m, 19, 4) }));
+        });
+
+        Assert.Contains("get_top_products", read);
+        Assert.Contains("get_stock_risk", read);
+        Assert.Equal(new[] { "get_low_stock_products", "get_top_products" }, result.Facts!.Select(f => f.Source).ToArray());
+        Assert.NotNull(result.Commentary);
+        using var payload = JsonDocument.Parse(transport.Payloads[0]);
+        Assert.Contains("öneri", payload.RootElement.GetProperty("messages")[0].GetProperty("content").GetString());
+    }
+
+    [Fact]
+    public async Task A_missing_commentary_model_falls_back_to_the_main_model()
+    {
+        using var transport = new ResponsesTransport(i => i == 1 ? new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) : Streamed("Tamam ", "oldu."));
+        var settings = new AiAssistantOptions { Enabled = true, Provider = "Ollama", AllowDevelopmentMock = true, Model = "qwen3:1.7b", CommentaryModel = "qwen3.5:4b", TimeoutSeconds = 120 };
+        var client = new OllamaModelClient(settings, new HttpClient(transport));
+        var (text, _) = await client.Stream([new { role = "user", content = "Merhaba" }], _ => Task.CompletedTask, Ct);
+        Assert.Equal("Tamam oldu.", text);
+        Assert.Contains("qwen3.5:4b", transport.Payloads[0]);
+        Assert.Contains("qwen3:1.7b", transport.Payloads[1]);
+    }
+
     [Theory]
     [InlineData("Stok 12", "Stok")]
     [InlineData("Tek", "")]

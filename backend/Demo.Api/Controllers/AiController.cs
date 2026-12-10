@@ -45,7 +45,7 @@ public sealed class AiController(AiAssistantService assistant, AiConversationSto
     // Küme kapalıyken canlı sohbet bunu kullanır; tarayıcı ilk satırdan sonra yeni soru sorabilir.
     [HttpPost("chat/stream"), RequestSizeLimit(16000)]
     public async Task Stream(AiChatRequest request, [FromServices] AiProgress progress, [FromServices] OllamaModelClient ollama,
-        [FromServices] AiAssistantOptions options, [FromServices] ILogger<AiController> logger, CancellationToken ct)
+        [FromServices] AiAssistantOptions options, [FromServices] AiToolExecutor executor, [FromServices] ILogger<AiController> logger, CancellationToken ct)
     {
         var started = false;
         async Task Write(object value)
@@ -56,7 +56,8 @@ public sealed class AiController(AiAssistantService assistant, AiConversationSto
         }
         progress.Deferred = true;
         await Write(await assistant.Chat(request, User, HttpContext.TraceIdentifier, ct));
-        if (progress.Pending is { } work) await Write(await AiCommentary.Run(work, ollama, options.ApiKey, logger, partial => Write(partial), ct));
+        if (progress.Pending is { } work) await Write(await AiCommentary.Run(work, ollama, options.ApiKey, logger, partial => Write(partial), ct,
+            async call => (await executor.Execute(call, User, ct)).Result));
     }
     [HttpPost("chat"), RequestSizeLimit(16000)]
     public async Task<ActionResult<AiChatResponse>> Chat(AiChatRequest request, CancellationToken ct) =>

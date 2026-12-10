@@ -54,10 +54,20 @@ public sealed class OllamaModelClient(AiAssistantOptions settings, HttpClient ht
         using var lease = await (gate ?? Knowledge.LocalModelGate.Shared).Enter(ct);
         var options = Options();
         options["temperature"] = 0.3; options["num_predict"] = 220;
+        // Yorum için ayrı model ayarlıysa o kullanılır; o bilgisayarda yüklü değilse (404) ana modelle tekrar denenir.
+        var model = settings.CommentaryModel.Length > 0 ? settings.CommentaryModel : settings.Model;
         var payload = new Dictionary<string, object> {
-            ["model"] = settings.Model, ["stream"] = true, ["think"] = false, ["keep_alive"] = "30m", ["options"] = options, ["messages"] = messages
+            ["model"] = model, ["stream"] = true, ["think"] = false, ["keep_alive"] = "30m", ["options"] = options, ["messages"] = messages
         };
-        using var response = await SendWithFallback(payload, ct);
+        var response = await SendWithFallback(payload, ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound && model != settings.Model)
+        {
+            response.Dispose();
+            logger?.LogWarning("Commentary model {Model} is not installed; using {Fallback}", model, settings.Model);
+            payload["model"] = settings.Model;
+            response = await SendWithFallback(payload, ct);
+        }
+        using var owned = response;
         if (!response.IsSuccessStatusCode) throw new BusinessException("aiProviderUnavailable", 503);
         await using var body = await response.Content.ReadAsStreamAsync(ct);
         using var reader = new StreamReader(body);

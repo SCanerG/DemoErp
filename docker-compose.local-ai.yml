@@ -17,6 +17,7 @@ services:
     environment:
       OLLAMA_HOST: "127.0.0.1:11434"
       OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_COMMENTARY_MODEL: ${OLLAMA_COMMENTARY_MODEL:-}
     volumes:
       - ollama_models:/root/.ollama
       - ./docker/ollama-start.sh:/opt/demoerp/start.sh:ro
@@ -72,6 +73,8 @@ services:
       AiAssistant__Provider: ${AI_PROVIDER:-Ollama}
       AiAssistant__TimeoutSeconds: ${AI_TIMEOUT_SECONDS:-120}
       OLLAMA_MODEL: qwen3:1.7b
+      # Canlı sohbetteki yapay zekâ yorumu için ayrı model (ör. qwen3.5:4b). Boşsa yukarıdaki model kullanılır.
+      OLLAMA_COMMENTARY_MODEL: ${OLLAMA_COMMENTARY_MODEL:-}
       OLLAMA_CONTEXT_WINDOW: 4096
       # Optional GPU mode for the Live chat page: the Windows Ollama, reached through Docker Desktop (see docs).
       OLLAMA_GPU_ENDPOINT: ${OLLAMA_GPU_ENDPOINT:-}
