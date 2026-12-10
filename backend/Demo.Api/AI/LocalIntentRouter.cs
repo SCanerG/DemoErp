@@ -32,7 +32,8 @@ public static partial class LocalIntentRouter
         if (s.Contains("musteri") && (s.Contains("en cok") || s.Contains("en iyi") || s.Contains("en buyuk")))
             return Call("get_top_customers", "{" + dates + ",\"limit\":5}");
         if (s.Contains("satis") || s.Contains("sattik") || s.Contains("satmisiz") || s.Contains("ciro") || s.Contains("hasilat"))
-            return Call("get_sales_summary", "{" + dates + ",\"comparePrevious\":false}");
+            // Önceki eşit dönemle karşılaştırma da okunur: tabloda değişim görünür, yorum dayanaksız "azalmış olabilir" demez.
+            return Call("get_sales_summary", "{" + dates + ",\"comparePrevious\":true}");
         if (s.Contains("stok") || s.Contains("stog")) {
             if (s.Contains("tuken") || s.Contains("stokta olmayan") || s.Contains("stoksuz") || s.Contains("sifir"))
                 return Call("get_out_of_stock_products", """{"limit":5}""");

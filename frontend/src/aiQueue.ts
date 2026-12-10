@@ -32,11 +32,13 @@ export function submitJob(request: Record<string, unknown>, signal: AbortSignal)
 // İş bitene kadar bekler. Kullanıcı iptal ederse sunucudaki iş de iptal edilir.
 export async function followJob<T>(job: AiJob, signal: AbortSignal, onStatus: (job: AiJob) => void): Promise<{ response: T; node?: string | null }> {
   try {
+    // İlk saniyelerde sık sorulur: kelime kuralıyla cevaplanan soru genelde bir iki saniyede biter.
+    let polls = 0;
     for (let current = job; ; ) {
       onStatus(current);
       if (current.state === 'done') return { response: current.response as T, node: current.node };
       if (current.state === 'failed' || current.state === 'cancelled') throw new ApiError(503, { code: current.error ?? 'clusterJobFailed' });
-      await wait(1000, signal);
+      await wait(polls++ < 15 ? 300 : 1000, signal);
       current = await retrying(() => api<AiJob>(`/ai/jobs/${job.id}`, { signal }), signal);
     }
   } catch (error) {

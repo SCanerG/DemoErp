@@ -52,7 +52,8 @@ public sealed class ClusterWorker(IServiceScopeFactory scopes, ClusterOptions no
                 if (job is not null) { await Run(job, ct); continue; }
             }
             catch (Exception ex) when (!ct.IsCancellationRequested) { logger.LogWarning("Cluster worker failed: {Reason}", ex.GetType().Name); }
-            await Task.Delay(TimeSpan.FromSeconds(1), ct);
+            // Boştayken sık bakılır: kelime kuralıyla cevaplanan soru sırada beklemeden alınsın.
+            await Task.Delay(TimeSpan.FromMilliseconds(300), ct);
         }
     }
 
@@ -63,7 +64,9 @@ public sealed class ClusterWorker(IServiceScopeFactory scopes, ClusterOptions no
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            var final = await AiCommentary.Run(work, scope.ServiceProvider.GetRequiredService<OllamaModelClient>(), ai.ApiKey, logger, Save, stopping);
+            var executor = scope.ServiceProvider.GetRequiredService<AiToolExecutor>();
+            var final = await AiCommentary.Run(work, scope.ServiceProvider.GetRequiredService<OllamaModelClient>(), ai.ApiKey, logger, Save, stopping,
+                async call => (await executor.Execute(call, work.User!, stopping)).Result);
             await Save(final);
         }
         catch (Exception ex) when (!stopping.IsCancellationRequested)

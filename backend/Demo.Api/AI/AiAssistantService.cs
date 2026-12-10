@@ -176,7 +176,8 @@ public sealed class AiAssistantService(AiAssistantOptions options, IAiModelClien
                 if (request.Commentary && routed is not null && hasData && ollama is not null && options.Provider == "Ollama" && progress?.Deferred == true)
                 {
                     response = response with { CommentaryPending = true };
-                    progress.Pending = new(response, request.Message.Trim(), verifiedFacts.ToList(), OllamaCompute.Choice?.Used ?? request.Compute);
+                    progress.Pending = new(response, request.Message.Trim(), verifiedFacts.ToList(), OllamaCompute.Choice?.Used ?? request.Compute,
+                        LocalAdvisor.IsAnalysisQuestion(request.Message), principal);
                 }
                 if (conversation is not null) await conversations.Append(conversation, request.Message.Trim(), response, principal, token);
                 outcome = "success";
