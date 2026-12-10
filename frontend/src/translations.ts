@@ -1121,6 +1121,10 @@ Object.assign(translations, {
   'Processor for speech recognition': 'Ses tanıma için işlemci',
   'Speech on CPU': 'Ses → yazı: işlemci (CPU)',
   'Speech on GPU': 'Ses → yazı: ekran kartı (GPU)',
+  'AI commentary': 'Yapay zekâ yorumu',
+  'Writing…': 'Yazılıyor…',
+  'Data': 'Veri',
+  'The AI is writing a commentary on the report': 'Yapay zekâ rapor için yorum yazıyor',
   'Speech recognition can use the graphics card separately from the model, so each combination can be compared. Every question shows where it was transcribed and how long it took.': 'Ses tanıma, modelden ayrı olarak ekran kartında çalıştırılabilir; böylece her birleşim karşılaştırılabilir. Her soruda sesin nerede ve kaç saniyede yazıya çevrildiği görünür.',
 });
 

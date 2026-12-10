@@ -41,6 +41,23 @@ public sealed class AiController(AiAssistantService assistant, AiConversationSto
     public async Task<ActionResult<AiConversationHistory>> History(Guid id, CancellationToken ct) => Ok(await conversations.Read(id, User, ct));
     [HttpDelete("conversations/{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct) { await conversations.Delete(id, User, ct); return NoContent(); }
+    // Aynı sohbet, ara sonuçlarla: her satır bir JSON cevaptır (önce rapor verisi, sonra akan yorum, en son tam cevap).
+    // Küme kapalıyken canlı sohbet bunu kullanır; kümede aynı ara sonuçlar iş durumundan okunur.
+    [HttpPost("chat/stream"), RequestSizeLimit(16000)]
+    public async Task Stream(AiChatRequest request, [FromServices] AiProgress progress, CancellationToken ct)
+    {
+        var started = false;
+        async Task Write(object value)
+        {
+            if (!started) { Response.ContentType = "application/x-ndjson"; started = true; }
+            await Response.WriteAsync(System.Text.Json.JsonSerializer.Serialize(value, AiAssistantService.Json) + "\n", ct);
+            await Response.Body.FlushAsync(ct);
+        }
+        progress.Publish = partial => Write(partial);
+        try { await Write(await assistant.Chat(request, User, HttpContext.TraceIdentifier, ct)); }
+        // Akış başladıktan sonra hata kodu durum satırıyla değil, son satırla bildirilir.
+        catch (Demo.Api.Errors.BusinessException ex) when (started) { await Write(new { error = ex.Code }); }
+    }
     [HttpPost("chat"), RequestSizeLimit(16000)]
     public async Task<ActionResult<AiChatResponse>> Chat(AiChatRequest request, CancellationToken ct) =>
         Ok(await assistant.Chat(request, User, HttpContext.TraceIdentifier, ct));

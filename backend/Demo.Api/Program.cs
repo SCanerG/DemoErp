@@ -61,6 +61,7 @@ builder.Services.AddScoped<ReportingService>();
 builder.Services.AddSingleton(sp => Demo.Api.AI.AiAssistantOptions.Read(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>().IsDevelopment()));
 builder.Services.AddSingleton<Demo.Api.AI.AiRequestQuota>();
 builder.Services.AddScoped<Demo.Api.AI.AiResponseDiagnostics>();
+builder.Services.AddScoped<Demo.Api.AI.AiProgress>();
 builder.Services.AddHttpClient<Demo.Api.AI.OpenAiModelClient>(client => client.Timeout = Timeout.InfiniteTimeSpan);
 builder.Services.AddHttpClient<Demo.Api.AI.OllamaModelClient>(client => client.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false });

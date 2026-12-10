@@ -36,7 +36,8 @@ export async function followJob<T>(job: AiJob, signal: AbortSignal, onStatus: (j
       onStatus(current);
       if (current.state === 'done') return { response: current.response as T, node: current.node };
       if (current.state === 'failed' || current.state === 'cancelled') throw new ApiError(503, { code: current.error ?? 'clusterJobFailed' });
-      await wait(1000, signal);
+      // Ara sonuç gelmeye başladıysa (akan yorum) daha sık sorulur.
+      await wait(current.state === 'running' && current.response ? 400 : 1000, signal);
       current = await retrying(() => api<AiJob>(`/ai/jobs/${job.id}`, { signal }), signal);
     }
   } catch (error) {

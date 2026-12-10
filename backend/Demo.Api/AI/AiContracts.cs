@@ -5,10 +5,12 @@ namespace Demo.Api.AI;
 
 public sealed record AiWarmRequest(string? Compute);
 // Sohbet isteği. Compute: "cpu" veya "gpu" (yerel canlı sohbet). Think: düşünme modu.
-public sealed record AiChatRequest(string Message, string Language, Guid? ConversationId = null, bool Remember = false, string Agent = "reporting", string? Compute = null, bool Think = false);
+// Commentary: kelime kuralıyla gelen rapor verisinin altına modelin kısa yorumu da yazılsın.
+public sealed record AiChatRequest(string Message, string Language, Guid? ConversationId = null, bool Remember = false, string Agent = "reporting", string? Compute = null, bool Think = false, bool Commentary = false);
 public sealed record AiSource(string Type, string Name, string Label, JsonElement Parameters, string ReportPath);
 // Sohbet cevabı: metin, kullanılan kaynaklar, doğrulanmış veriler ve hangi işlemcinin kullanıldığı.
-public sealed record AiChatResponse(string Answer, string Language, DateTimeOffset GeneratedAtUtc, List<AiSource> Sources, string RequestId, Guid? ConversationId = null, Guid? ExecutionId = null, bool IsMock = false, string ResponseKind = "model", List<AiToolResult>? Facts = null, string? Compute = null);
+// Commentary: doğrulanmış yapay zekâ yorumu (yoksa null). CommentaryPending: yorum hâlâ yazılıyor (ara sonuç).
+public sealed record AiChatResponse(string Answer, string Language, DateTimeOffset GeneratedAtUtc, List<AiSource> Sources, string RequestId, Guid? ConversationId = null, Guid? ExecutionId = null, bool IsMock = false, string ResponseKind = "model", List<AiToolResult>? Facts = null, string? Compute = null, string? Commentary = null, bool CommentaryPending = false);
 public sealed record AiStatus(bool Enabled, bool Configured, bool Available, string Provider = "OpenAI", bool IsMock = false, int RetentionDays = 7, bool GpuInference = false, bool Cluster = false, bool Thinking = false);
 public sealed record AiToolDefinition(string Name, string Description, string Schema, string Policy, string Label, string ReportPath, AiToolAccess Access = AiToolAccess.ReadOnly);
 public sealed record AiToolCall(string Id, string Name, string Arguments);
