@@ -61,6 +61,15 @@ Ortak veritabanı boş başlar: yönetici hesabı ve örnek veriler yeniden olu�
 Aynı web adresinden iki bilgisayara ulaşmak için ikisinde de `TUNEL-AC.bat` ile aynı Cloudflare tünelini açın.
 Bunu **yalnız ikisi de ortak veritabanına bağlandıktan sonra** yapın; aksi halde ziyaretçiler farklı verilere gider.
 
+## Ses tanıma: CPU ve isteğe bağlı GPU
+
+Ses, her bilgisayarda Docker içindeki kalıcı Whisper sunucusunda yazıya çevrilir (model bir kez yüklenir).
+NVIDIA kartı olan bilgisayarlarda `KUR.bat` ses tanıma için ekran kartı sunucusunu da kurmayı sorar
+(elle: `powershell -ExecutionPolicy Bypass -File scripts\windows\whisper-gpu.ps1 -Islem kur`, sonra `BASLAT.bat`).
+Kurulduğunda Canlı sohbetin Yerel sekmesinde **Ses → yazı: CPU / GPU** seçimi çıkar; modelin işlemci seçiminden bağımsızdır.
+Her soruda sesin nerede, kaç saniyede ve hangi bilgisayarda çevrildiği görünür. GPU sunucusu kapalıysa ses CPU'da çevrilir.
+Tünel isteği GPU'suz bilgisayara düşerse GPU seçimi o soru için CPU'ya döner; karşılaştırma testini tek bilgisayarda yapın.
+
 ## Üçüncü bilgisayar eklemek
 
 Kod değişmez. Otomatik kurulumu çalıştırıp "Başka" seçin, bir ad verin ve ortak veritabanı bilgilerini girin.
