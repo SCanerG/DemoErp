@@ -2,6 +2,8 @@
 . (Join-Path $PSScriptRoot 'ortak.ps1')
 if (-not (Oku 'CLUSTER_NODE')) { throw 'Bu bilgisayar henüz ayarlanmamış. Önce KUR.bat dosyasını çalıştırın.' }
 DockerBekle
+# Ekran kartı ses tanıma kuruluysa önce o başlatılır (Docker dışında, Windows'ta çalışır).
+if (Oku 'WHISPER_GPU_ENDPOINT') { & (Join-Path $PSScriptRoot 'whisper-gpu.ps1') -Islem baslat }
 Write-Host 'Uygulama derleniyor ve başlatılıyor. İlk seferde birkaç GB indirilir, uzun sürebilir.'
 Derle @('up', '-d', '--build')
 

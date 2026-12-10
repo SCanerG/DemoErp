@@ -52,6 +52,13 @@ if ($gpu) {
     }
     Yaz 'OLLAMA_GPU_ENDPOINT' 'http://host.docker.internal:11434'
 }
+# Ses tanıma için ayrı ve isteğe bağlı ekran kartı sunucusu. Kurulursa Canlı sohbette CPU/GPU seçilebilir.
+if ($kart -and -not (Oku 'WHISPER_GPU_ENDPOINT')) {
+    if (Evet 'Ses tanıma (konuşmayı yazıya çevirme) için de ekran kartı kurulsun mu? Canlı sohbette CPU ile GPU arasında seçim yapabilirsiniz') {
+        & (Join-Path $PSScriptRoot 'whisper-gpu.ps1') -Islem kur
+    }
+}
+
 # Düşünme modu yalnız ev bilgisayarındadır ve ekran kartı ister.
 $dusunme = ($Rol -eq 'ev') -and $gpu
 Yaz 'CLUSTER_THINK' $dusunme.ToString().ToLower()
