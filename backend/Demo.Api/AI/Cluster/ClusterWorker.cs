@@ -56,6 +56,25 @@ public sealed class ClusterWorker(IServiceScopeFactory scopes, ClusterOptions no
         }
     }
 
+    // Bitmiş işin yorumu: ara metinler ve son hâli işin satırına yazılır; tarayıcı işi sorarak okur.
+    private async Task Comment(Guid id, AiCommentaryWork work, CancellationToken stopping)
+    {
+        Task Save(AiChatResponse value) => With(q => q.Commentary(id, node.Node, JsonSerializer.Serialize(value, AiAssistantService.Json), stopping));
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var final = await AiCommentary.Run(work, scope.ServiceProvider.GetRequiredService<OllamaModelClient>(), ai.ApiKey, logger, Save, stopping);
+            await Save(final);
+        }
+        catch (Exception ex) when (!stopping.IsCancellationRequested)
+        {
+            logger.LogWarning("Cluster commentary {JobId} failed on {Node}: {Reason}", id, node.Node, ex.GetType().Name);
+            // Yorum hiç gelmeyecekse "yazılıyor" durumu kapatılır, veri olduğu gibi kalır.
+            try { await Save(work.Response with { CommentaryPending = false }); } catch (Exception) { }
+        }
+        catch (Exception) { }
+    }
+
     private async Task Run(ClaimedJob job, CancellationToken stopping)
     {
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(stopping);
@@ -78,11 +97,13 @@ public sealed class ClusterWorker(IServiceScopeFactory scopes, ClusterOptions no
             var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", job.UserId.ToString()), new Claim("role", job.Role),
                 new Claim("sv", job.SecurityVersion.ToString())], "cluster-queue", "sub", "role"));
             await using var scope = scopes.CreateAsyncScope();
-            // Ara sonuç (önce rapor verisi, sonra akan yorum) işin satırına yazılır; tarayıcı sorarken görür.
-            scope.ServiceProvider.GetRequiredService<AiProgress>().Publish = partial =>
-                With(q => q.Progress(job, JsonSerializer.Serialize(partial, AiAssistantService.Json), cancel.Token));
+            var progress = scope.ServiceProvider.GetRequiredService<AiProgress>();
+            progress.Deferred = true;
             var response = await scope.ServiceProvider.GetRequiredService<AiAssistantService>().Chat(request, user, "job-" + job.Id.ToString("N"), cancel.Token);
+            // İş veriyle hemen biter: sıradaki yer boşalır, kullanıcı yeni soru sorabilir.
             await With(q => q.Complete(job, JsonSerializer.Serialize(response, AiAssistantService.Json), stopping));
+            // Yorum sıra dışında, ayrı bir görevde yazılır ve bitmiş işin satırına eklenir. Süre sınırı yoktur.
+            if (progress.Pending is { } work) _ = Task.Run(() => Comment(job.Id, work, stopping), CancellationToken.None);
         }
         // Kapanışta iş açık bırakılır; Leave onu sıraya geri koyar.
         catch (Exception) when (stopping.IsCancellationRequested) { }

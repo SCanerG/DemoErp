@@ -1,4 +1,4 @@
-// "Veri hemen, yorum ardından" testleri: önce veri yayınlanır, yorum akar, uydurma sayı içeren yorum gösterilmez.
+// "Veri hemen, yorum ardından" testleri: yorum akar ve bekleme durumunu kapatır, uydurma sayı içeren yorum gösterilmez.
 using System.Text;
 using System.Text.Json;
 using Demo.Api.AI;
@@ -41,23 +41,31 @@ public sealed class CommentaryTests
         Assert.False(payload.RootElement.GetProperty("think").GetBoolean());
     }
 
+    private static AiCommentaryWork Work(string question)
+    {
+        var (response, facts) = Report();
+        return new(response with { CommentaryPending = true }, question, facts, "cpu");
+    }
+
     [Fact]
-    public async Task The_data_is_published_first_and_a_verified_commentary_follows()
+    public async Task A_verified_commentary_streams_and_ends_the_pending_state()
     {
         using var transport = new ResponsesTransport(_ => Streamed("Çelik vida ", "stoğu 4 adet ile ", "minimumun çok altında. ", "Önce bu ürün için sipariş vermek iyi olur."));
         var client = new OllamaModelClient(Settings, new HttpClient(transport));
         var published = new List<AiChatResponse>();
-        var progress = new AiProgress { Publish = r => { published.Add(r); return Task.CompletedTask; } };
-        var (response, facts) = Report();
+        var work = Work("Hangi ürünlerin stoğu azalıyor?");
 
-        var (result, _) = await AiCommentary.Add(response, "Hangi ürünlerin stoğu azalıyor?", facts, client, progress, "", NullLogger.Instance, Ct);
+        var result = await AiCommentary.Run(work, client, "", NullLogger.Instance, r => { published.Add(r); return Task.CompletedTask; }, Ct);
 
-        Assert.True(published[0].CommentaryPending);
-        Assert.Null(published[0].Commentary);
-        Assert.Equal(facts, published[0].Facts);
+        Assert.All(published, p => Assert.True(p.CommentaryPending));
         Assert.False(result.CommentaryPending);
         Assert.Equal("Çelik vida stoğu 4 adet ile minimumun çok altında. Önce bu ürün için sipariş vermek iyi olur.", result.Commentary);
-        Assert.Equal(response.Answer, result.Answer);
+        Assert.Equal(work.Response.Answer, result.Answer);
+        Assert.Equal(work.Facts, result.Facts);
+        // Yorum için süre sınırı yok; istek düşünmesiz ve sınırlı uzunlukta gider.
+        using var payload = JsonDocument.Parse(transport.Payloads[0]);
+        Assert.Equal(220, payload.RootElement.GetProperty("options").GetProperty("num_predict").GetInt32());
+        Assert.Equal(0, payload.RootElement.GetProperty("options").GetProperty("num_gpu").GetInt32());
     }
 
     [Fact]
@@ -66,12 +74,11 @@ public sealed class CommentaryTests
         using var transport = new ResponsesTransport(_ => Streamed("Stoklar ", "geçen aya göre ", "37 adet ", "azaldı ve devam edecek."));
         var client = new OllamaModelClient(Settings, new HttpClient(transport));
         var published = new List<AiChatResponse>();
-        var progress = new AiProgress { Publish = r => { published.Add(r); return Task.CompletedTask; } };
-        var (response, facts) = Report();
 
-        var (result, _) = await AiCommentary.Add(response, "Stok azalıyor mu?", facts, client, progress, "", NullLogger.Instance, Ct);
+        var result = await AiCommentary.Run(Work("Stok azalıyor mu?"), client, "", NullLogger.Instance, r => { published.Add(r); return Task.CompletedTask; }, Ct);
 
         Assert.Null(result.Commentary);
+        Assert.False(result.CommentaryPending);
         Assert.DoesNotContain(published, p => p.Commentary?.Contains("37") == true);
     }
 
@@ -80,10 +87,11 @@ public sealed class CommentaryTests
     {
         using var transport = new ResponsesTransport(_ => new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
         var client = new OllamaModelClient(Settings, new HttpClient(transport));
-        var (response, facts) = Report();
-        var (result, _) = await AiCommentary.Add(response, "Stok?", facts, client, null, "", NullLogger.Instance, Ct);
+        var work = Work("Stok?");
+        var result = await AiCommentary.Run(work, client, "", NullLogger.Instance, null, Ct);
         Assert.Null(result.Commentary);
-        Assert.Equal(response.Answer, result.Answer);
+        Assert.False(result.CommentaryPending);
+        Assert.Equal(work.Response.Answer, result.Answer);
     }
 
     [Theory]
