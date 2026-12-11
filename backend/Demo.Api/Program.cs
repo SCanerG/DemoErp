@@ -43,8 +43,8 @@ builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(
 builder.Services.AddOptions<JwtOptions>().BindConfiguration("Jwt")
     .Validate(jwt => !string.IsNullOrEmpty(jwt.Secret) && Encoding.UTF8.GetByteCount(jwt.Secret) >= 32
         && !string.IsNullOrWhiteSpace(jwt.Issuer) && !string.IsNullOrWhiteSpace(jwt.Audience)
-        && jwt.LifetimeMinutes is >= 1 and <= 1440,
-        "Configure Jwt Secret (at least 32 bytes), Issuer, Audience and LifetimeMinutes (1-1440).")
+        && jwt.LifetimeMinutes is >= 1 and <= 1440 && jwt.RememberDays is >= 1 and <= 90,
+        "Configure Jwt Secret (at least 32 bytes), Issuer, Audience, LifetimeMinutes (1-1440) and RememberDays (1-90).")
     .Validate(jwt => builder.Environment.IsDevelopment()
         || !jwt.Secret.StartsWith("development-only", StringComparison.Ordinal),
         "Replace the development JWT placeholder outside Development.")
@@ -75,6 +75,8 @@ builder.Services.AddScoped<Demo.Api.AI.AiConversationStore>();
 builder.Services.AddScoped<Demo.Api.AI.AiExecutionJournal>();
 builder.Services.AddHostedService<Demo.Api.AI.AiRetentionWorker>();
 builder.Services.AddScoped<Demo.Api.AI.AiToolExecutor>();
+builder.Services.AddSingleton<Demo.Api.AI.AiSnapshotStore>(sp => new() { MaxAge = Demo.Api.AI.AiSnapshotRefresher.Interval(sp.GetRequiredService<IConfiguration>()) * 2 + TimeSpan.FromSeconds(30) });
+builder.Services.AddHostedService<Demo.Api.AI.AiSnapshotRefresher>();
 builder.Services.AddScoped<Demo.Api.AI.AiAssistantService>();
 // Çoklu bilgisayar sırası (Cluster:Enabled kapalıyken hiçbir şey yapmaz).
 builder.Services.AddSingleton(sp => Demo.Api.AI.Cluster.ClusterOptions.Read(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<Demo.Api.AI.AiAssistantOptions>().OllamaGpuEndpoint.Length > 0));

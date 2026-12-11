@@ -15,14 +15,17 @@ public sealed class JwtOptions
     public string Issuer { get; init; } = "";
     public string Audience { get; init; } = "";
     public int LifetimeMinutes { get; init; } = 60;
+    // "Beni hatırla" ile açılan oturumun ömrü (gün). Her istekte kullanıcının aktifliği ve güvenlik sürümü yine denetlenir;
+    // kullanıcı pasifleştirilir veya şifresi/rolü değişirse bu oturum da hemen geçersiz olur.
+    public int RememberDays { get; init; } = 30;
 }
 
 public sealed class TokenService(IOptions<JwtOptions> configuredOptions)
 {
     private readonly JwtOptions options = configuredOptions.Value;
-    public LoginResponse Create(User user)
+    public LoginResponse Create(User user, bool remember = false)
     {
-        var expiresAt = DateTimeOffset.UtcNow.AddMinutes(options.LifetimeMinutes);
+        var expiresAt = remember ? DateTimeOffset.UtcNow.AddDays(options.RememberDays) : DateTimeOffset.UtcNow.AddMinutes(options.LifetimeMinutes);
         var token = new JwtSecurityToken(
             issuer: options.Issuer, audience: options.Audience,
             claims: [new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),

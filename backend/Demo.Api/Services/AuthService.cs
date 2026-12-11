@@ -47,6 +47,6 @@ public sealed class AuthService(AppDbContext db, IPasswordHasher<User> hasher, T
             user.PasswordHash = hasher.HashPassword(user, request.Password);
             await db.SaveChangesAsync(ct);
         }
-        return tokens.Create(user);
+        return tokens.Create(user, request.RememberMe);
     }
 }
