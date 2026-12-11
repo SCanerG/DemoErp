@@ -1,4 +1,5 @@
 // Giriş ve kayıt ekranı.
+import { useState } from 'react';
 import { t, LanguageSelector } from '../i18n';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -56,13 +57,17 @@ function LoginForm() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { register, handleSubmit, formState: { errors } } = useForm<LoginInput>({ resolver: zodResolver(loginSchema) });
-  const mutation = useMutation({ mutationFn: (value: LoginInput) => api<Session>('/auth/login', { method: 'POST', body: JSON.stringify(value) }),
-    onSuccess: session => { auth.login(session); navigate(nextPage(params.get('next')), { replace: true }); } });
+  // Telefondaki sesli asistandan gelindiyse "bu cihazda açık tut" baştan işaretli olur.
+  const [remember, setRemember] = useState(params.get('next') === '/voice');
+  const mutation = useMutation({ mutationFn: (value: LoginInput) => api<Session>('/auth/login', { method: 'POST', body: JSON.stringify({ ...value, rememberMe: remember }) }),
+    onSuccess: session => { auth.login(session, remember); navigate(nextPage(params.get('next')), { replace: true }); } });
   return <form className="space-y-5" noValidate onSubmit={handleSubmit(value => mutation.mutate(value))}>
     {params.has('registered') && <p className="notice" role="status">{t("Account created. Sign in to continue.")}</p>}
     <ErrorNotice error={mutation.error} />
     <label className="field">{t("Email address")}<input type="email" autoComplete="email" aria-label={t('Email address')} aria-describedby={errors.email ? 'login-email-error' : undefined} {...register('email')} aria-invalid={!!errors.email} /><FieldError id="login-email-error" message={errors.email?.message} /></label>
     <label className="field">{t("Password")}<input type="password" autoComplete="current-password" aria-label={t('Password')} aria-describedby={errors.password ? 'login-password-error' : undefined} {...register('password')} aria-invalid={!!errors.password} /><FieldError id="login-password-error" message={errors.password?.message} /></label>
+    <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={remember} onChange={event => setRemember(event.target.checked)} />
+      <span>{t('Keep me signed in on this device for 30 days')}<span className="block text-xs text-slate-500">{t('Use only on your own phone or computer.')}</span></span></label>
     <button className="button w-full" disabled={mutation.isPending}>{mutation.isPending ? t("Signing in…") : t("Sign in")}</button>
   </form>;
 }

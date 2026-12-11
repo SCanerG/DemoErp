@@ -1166,3 +1166,9 @@ Object.assign(translations, {
   'Common questions such as this month’s sales are answered at once from figures the server prepares every two minutes; the live figures and the AI commentary follow.': 'Bu ayki satış gibi sık sorular, sunucunun iki dakikada bir hazırladığı rakamlardan anında cevaplanır; canlı rakam ve yapay zekâ yorumu arkadan gelir.',
   'Speech on this device turns your voice into text in the browser itself; only the text is sent. Some phones use the phone maker’s online service for this.': 'Bu cihazda ses tanıma, sesinizi tarayıcının kendisinde yazıya çevirir; sunucuya yalnız metin gider. Bazı telefonlar bunun için telefon üreticisinin internet hizmetini kullanır.',
 });
+
+// "Beni hatırla".
+Object.assign(translations, {
+  'Keep me signed in on this device for 30 days': 'Bu cihazda 30 gün oturumu açık tut',
+  'Use only on your own phone or computer.': 'Yalnız kendi telefonunuzda veya bilgisayarınızda işaretleyin.',
+});

@@ -43,8 +43,8 @@ builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(
 builder.Services.AddOptions<JwtOptions>().BindConfiguration("Jwt")
     .Validate(jwt => !string.IsNullOrEmpty(jwt.Secret) && Encoding.UTF8.GetByteCount(jwt.Secret) >= 32
         && !string.IsNullOrWhiteSpace(jwt.Issuer) && !string.IsNullOrWhiteSpace(jwt.Audience)
-        && jwt.LifetimeMinutes is >= 1 and <= 1440,
-        "Configure Jwt Secret (at least 32 bytes), Issuer, Audience and LifetimeMinutes (1-1440).")
+        && jwt.LifetimeMinutes is >= 1 and <= 1440 && jwt.RememberDays is >= 1 and <= 90,
+        "Configure Jwt Secret (at least 32 bytes), Issuer, Audience, LifetimeMinutes (1-1440) and RememberDays (1-90).")
     .Validate(jwt => builder.Environment.IsDevelopment()
         || !jwt.Secret.StartsWith("development-only", StringComparison.Ordinal),
         "Replace the development JWT placeholder outside Development.")
