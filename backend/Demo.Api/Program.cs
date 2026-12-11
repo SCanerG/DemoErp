@@ -75,6 +75,8 @@ builder.Services.AddScoped<Demo.Api.AI.AiConversationStore>();
 builder.Services.AddScoped<Demo.Api.AI.AiExecutionJournal>();
 builder.Services.AddHostedService<Demo.Api.AI.AiRetentionWorker>();
 builder.Services.AddScoped<Demo.Api.AI.AiToolExecutor>();
+builder.Services.AddSingleton<Demo.Api.AI.AiSnapshotStore>(sp => new() { MaxAge = Demo.Api.AI.AiSnapshotRefresher.Interval(sp.GetRequiredService<IConfiguration>()) * 2 + TimeSpan.FromSeconds(30) });
+builder.Services.AddHostedService<Demo.Api.AI.AiSnapshotRefresher>();
 builder.Services.AddScoped<Demo.Api.AI.AiAssistantService>();
 // Çoklu bilgisayar sırası (Cluster:Enabled kapalıyken hiçbir şey yapmaz).
 builder.Services.AddSingleton(sp => Demo.Api.AI.Cluster.ClusterOptions.Read(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<Demo.Api.AI.AiAssistantOptions>().OllamaGpuEndpoint.Length > 0));

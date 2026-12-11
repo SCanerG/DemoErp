@@ -55,8 +55,9 @@ public sealed class AiAssistantService(AiAssistantOptions options, IAiModelClien
             var pendingReport=options.Provider=="Ollama"&&request.Agent=="reporting"?AiReportIntent.Pending(request.Message):null;
             var overview = options.Provider == "Ollama" ? AiReportIntent.InventoryOverview(request.Message) : null;
             // Local Live chat: recognised questions run one report directly and answer from the verified facts.
-            var routed = request.Compute is not null && options.Provider == "Ollama" && pendingReport is null && overview is null
-                ? LocalIntentRouter.Route(request.Message, DateTimeOffset.UtcNow) : null;
+            var route = request.Compute is not null && options.Provider == "Ollama" && pendingReport is null && overview is null
+                ? LocalIntentRouter.Match(request.Message, DateTimeOffset.UtcNow) : null;
+            var routed = route?.Call;
             // "Thinking" mode: plain report questions stay fast; everything else goes to a reasoning model that picks its own reports.
             if (request.Think && request.Compute == "gpu" && ollama is not null && options.Provider == "Ollama" && options.OllamaGpuEndpoint.Length > 0
                 && request.Agent == "reporting" && (LocalAdvisor.IsAnalysisQuestion(request.Message) || routed is null && pendingReport is null && overview is null))
@@ -123,7 +124,7 @@ public sealed class AiAssistantService(AiAssistantOptions options, IAiModelClien
                 var pendingFacts=pendingReport is not null?verifiedFacts.Select(f=>f.Data).OfType<AiPendingOrders>().SingleOrDefault():null;
                 var inventory = overview is null ? null : verifiedFacts.Select(f => f.Data).OfType<AiInventoryOverview>().SingleOrDefault();
                 var turn = round == 0 && routed is not null ? new AiModelTurn(null, null, [routed])
-                    : routed is not null && verifiedFacts.Count > 0 ? new AiModelTurn(AiTrustedSummary.Plain(verifiedFacts, request.Language), request.Language, [], 0, "deterministic")
+                    : routed is not null && verifiedFacts.Count > 0 ? new AiModelTurn(AiQuickAnswer.Compose(verifiedFacts, request.Language, LocalIntentRouter.PeriodOf(route!.SnapshotKey)).Answer, request.Language, [], 0, "deterministic")
                     : round == 0 && overview is not null ? new AiModelTurn(null, null, [overview])
                     : inventory is not null ? new AiModelTurn(request.Language == "tr"
                         ? $"Stok raporunda {inventory.TotalProducts} ürün var. {inventory.LowStockProducts} ürün düşük stokta, {inventory.OutOfStockProducts} ürünün stoğu tükenmiş."
@@ -171,7 +172,8 @@ public sealed class AiAssistantService(AiAssistantOptions options, IAiModelClien
                     : request.Language == "tr"
                     ? "Yalnızca izinli satış, sipariş ve stok raporlarını okuyabilirim. Bu soru için rapor verisi alınmadı; kayıt değiştiremiyorum."
                     : "I can only read approved sales, order and inventory reports. No report data was retrieved for this question; I cannot change records.";
-                var response = new AiChatResponse(answer!, request.Language, DateTimeOffset.UtcNow, sources, requestId, conversation?.Id, executionId, options.Provider == "Mock", options.Provider=="Mock"?"mock":sources.Count==0||!hasData?"deterministic":turn.ResponseKind, verifiedFacts, OllamaCompute.Choice?.Used);
+                var response = new AiChatResponse(answer!, request.Language, DateTimeOffset.UtcNow, sources, requestId, conversation?.Id, executionId, options.Provider == "Mock", options.Provider=="Mock"?"mock":sources.Count==0||!hasData?"deterministic":turn.ResponseKind, verifiedFacts, OllamaCompute.Choice?.Used,
+                    Spoken: routed is not null && verifiedFacts.Count > 0 ? AiQuickAnswer.Compose(verifiedFacts, request.Language, LocalIntentRouter.PeriodOf(route!.SnapshotKey)).Spoken : null);
                 // "Veri hemen, yorum ardından": cevap veriyle hemen döner; yorumu çağıran taraf sıra dışında ayrıca yazdırır.
                 if (request.Commentary && routed is not null && hasData && ollama is not null && options.Provider == "Ollama" && progress?.Deferred == true)
                 {

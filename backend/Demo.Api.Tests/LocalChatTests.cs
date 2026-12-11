@@ -94,7 +94,9 @@ public sealed class LocalChatTests(ApiFixture fixture) : IClassFixture<ApiFixtur
         Assert.Equal(0, model.Calls);
         Assert.Equal("deterministic", body.GetProperty("responseKind").GetString());
         Assert.Equal("get_sales_summary", body.GetProperty("facts")[0].GetProperty("source").GetString());
-        Assert.Contains("USD", body.GetProperty("answer").GetString());
+        // "Önce rakam": dönem adıyla başlayan cevap ve telefonda sesli okunacak kısa cümle.
+        Assert.StartsWith("Bu ay", body.GetProperty("answer").GetString());
+        Assert.StartsWith("Bu ay", body.GetProperty("spoken").GetString());
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/ai/chat", new { message = "Satış", language = "tr", compute = "quantum" }, Ct)).StatusCode);
     }
 }

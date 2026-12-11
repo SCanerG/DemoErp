@@ -1143,3 +1143,26 @@ const clusterErrors: Record<string, [string, string]> = {
   clusterDisabled: ['Multi computer mode is off.', 'Çoklu bilgisayar modu kapalı.'],
 };
 for (const [code, [en, tr]] of Object.entries(clusterErrors)) { businessEnglish[code] = en; translations[code] = tr; }
+
+// Telefon için sesli asistan ve "önce rakam" cevapları.
+Object.assign(translations, {
+  'Speech on this device': 'Ses → yazı: bu cihazda',
+  'Reading the answer aloud': 'Cevap sesli okunuyor',
+  'Ask': 'Sor',
+  'Read answers aloud': 'Cevapları sesli oku',
+  'Ready figures': 'Hazır rakam',
+  'just now': 'az önce',
+  'min ago': 'dk önce',
+  'Voice assistant': 'Sesli asistan',
+  'Full view': 'Tam görünüm',
+  'Phone view': 'Telefon görünümü',
+  'Latest answer': 'Son cevap',
+  'Ask, for example: “How much did we sell this month?”': 'Mikrofona dokunup sorun, örneğin: “Bu ay ne kadar satış yaptık?”',
+  'Figures': 'Rakamlar ve tablo',
+  'Settings and typing': 'Ayarlar ve yazarak sorma',
+  'On your phone': 'Telefonda',
+  'Open the voice assistant on your phone and add it to the home screen: it opens full screen with a large microphone and reads answers aloud.': 'Sesli asistanı telefonda açıp ana ekrana ekleyin: tam ekran açılır, büyük bir mikrofon tuşu vardır ve cevabı sesli okur.',
+  'Open voice assistant': 'Sesli asistanı aç',
+  'Common questions such as this month’s sales are answered at once from figures the server prepares every two minutes; the live figures and the AI commentary follow.': 'Bu ayki satış gibi sık sorular, sunucunun iki dakikada bir hazırladığı rakamlardan anında cevaplanır; canlı rakam ve yapay zekâ yorumu arkadan gelir.',
+  'Speech on this device turns your voice into text in the browser itself; only the text is sent. Some phones use the phone maker’s online service for this.': 'Bu cihazda ses tanıma, sesinizi tarayıcının kendisinde yazıya çevirir; sunucuya yalnız metin gider. Bazı telefonlar bunun için telefon üreticisinin internet hizmetini kullanır.',
+});

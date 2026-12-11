@@ -142,6 +142,6 @@ public sealed class ClusterQueueTests(ApiFixture fixture) : IClassFixture<ApiFix
         }
         Assert.Equal("done", job.GetProperty("state").GetString());
         Assert.Equal("test-node", job.GetProperty("node").GetString());
-        Assert.Contains("USD", job.GetProperty("response").GetProperty("answer").GetString());
+        Assert.StartsWith("Bu ay", job.GetProperty("response").GetProperty("answer").GetString()); // "Önce rakam" cümlesi dönemle başlar
     }
 }

@@ -30,6 +30,23 @@ public sealed class AiController(AiAssistantService assistant, AiConversationSto
         try { await ollama.Warm(deadline.Token); } catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { }
         return NoContent();
     }
+    // "Önce rakam": sık sorulan rapor sorusu, sunucunun birkaç dakikada bir hazırladığı rakamlardan modeli ve
+    // raporu beklemeden cevaplanır. Hazır rakam yoksa (ya da soru yorum istiyorsa) 204 döner; tarayıcı normal yoldan sorar.
+    [HttpPost("quick"), RequestSizeLimit(4000)]
+    public async Task<IActionResult> Quick(AiQuickRequest request, [FromServices] AiSnapshotStore snapshots, [FromServices] AiAssistantOptions options,
+        [FromServices] AiToolExecutor executor, [FromServices] ILogger<AiController> logger, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Message) || request.Message.Length > 2000 || request.Language is not ("tr" or "en")) return BadRequest();
+        if (!options.Enabled || request.Language != "tr" || LocalAdvisor.IsAnalysisQuestion(request.Message)) return NoContent();
+        // Kullanıcı pasifleştirilmiş veya yetkisi değişmiş olabilir: rakam göstermeden önce yeniden denetlenir.
+        await executor.Recheck(User, AccessPolicies.BusinessRead, ct);
+        var now = DateTimeOffset.UtcNow;
+        if (LocalIntentRouter.Match(request.Message, now)?.SnapshotKey is not { } key || snapshots.Get(key, now) is not { } entry) return NoContent();
+        var text = AiQuickAnswer.Compose([entry.Result], "tr", LocalIntentRouter.PeriodOf(key));
+        var age = (int)Math.Max(0, (now - entry.ComputedAt).TotalSeconds);
+        logger.LogInformation("AI quick answer {Key} from snapshot aged {Seconds} s", key, age);
+        return Ok(new AiQuickResponse(text.Answer, text.Spoken, "tr", [entry.Source], [entry.Result], entry.ComputedAt, age));
+    }
     [HttpPost("order-drafts"), RequestSizeLimit(16000)]
     public async Task<ActionResult<OrderDraft>> Draft(OrderDraftRequest request, CancellationToken ct) =>
         Ok(await drafts.Prepare(request, User, HttpContext.TraceIdentifier, ct));

@@ -116,7 +116,17 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
                 Description = action, CorrelationId = http?.HttpContext?.TraceIdentifier
             });
         }
-        return base.SaveChangesAsync(cancellationToken);
+        // Satış ve stok değişince hazır rakamlar eskir: hemen kullanılmaz olur ve yeniden hesaplanır.
+        var business = entries.Any(e => e.Entity is Order or OrderItem or Inventory or WarehouseInventory or Product);
+        var saved = base.SaveChangesAsync(cancellationToken);
+        return business ? Changed(saved) : saved;
+    }
+
+    private static async Task<int> Changed(Task<int> saved)
+    {
+        var count = await saved;
+        Demo.Api.AI.AiSnapshotStore.MarkChanged();
+        return count;
     }
 
     protected override void OnModelCreating(ModelBuilder model)

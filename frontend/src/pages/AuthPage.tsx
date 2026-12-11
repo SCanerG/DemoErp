@@ -19,7 +19,8 @@ type RegisterInput = z.infer<typeof registerSchema>;
 
 export function AuthPage({ registerMode = false }: { registerMode?: boolean }) {
   const auth = useAuth();
-  if (auth.session) return <Navigate to="/dashboard" replace />;
+  const [params] = useSearchParams();
+  if (auth.session) return <Navigate to={nextPage(params.get('next'))} replace />;
   return <main className="auth-shell">
     <aside className="auth-aside">
       <Link to="/auth/login" className="brand text-white"><span className="brand-icon">D</span> DemoErp<span className="brand-dot">.</span></Link>
@@ -45,13 +46,18 @@ export function AuthPage({ registerMode = false }: { registerMode?: boolean }) {
   </main>;
 }
 
+// Girişten sonra dönülecek sayfa (ör. telefondaki sesli asistan). Yalnız uygulama içi basit yollar kabul edilir.
+export function nextPage(value: string | null) {
+  return value && /^\/[a-z-]+$/.test(value) ? value : '/dashboard';
+}
+
 function LoginForm() {
   const auth = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { register, handleSubmit, formState: { errors } } = useForm<LoginInput>({ resolver: zodResolver(loginSchema) });
   const mutation = useMutation({ mutationFn: (value: LoginInput) => api<Session>('/auth/login', { method: 'POST', body: JSON.stringify(value) }),
-    onSuccess: session => { auth.login(session); navigate('/dashboard', { replace: true }); } });
+    onSuccess: session => { auth.login(session); navigate(nextPage(params.get('next')), { replace: true }); } });
   return <form className="space-y-5" noValidate onSubmit={handleSubmit(value => mutation.mutate(value))}>
     {params.has('registered') && <p className="notice" role="status">{t("Account created. Sign in to continue.")}</p>}
     <ErrorNotice error={mutation.error} />
