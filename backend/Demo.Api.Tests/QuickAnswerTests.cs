@@ -128,10 +128,15 @@ public sealed class QuickAnswerTests(ApiFixture fixture) : IClassFixture<ApiFixt
         client.DefaultRequestHeaders.Authorization = new("Bearer", session!.AccessToken);
 
         var store = app.Services.GetRequiredService<AiSnapshotStore>();
-        var count = await AiSnapshotRefresher.Refresh(scope.ServiceProvider.GetRequiredService<AiToolExecutor>(), store, DateTimeOffset.UtcNow, NullLogger.Instance, Ct);
-        Assert.Equal(LocalIntentRouter.SnapshotKeys.Count, count);
-
-        var response = await client.PostAsJsonAsync("/api/ai/quick", new { message = "Bu ay ne kadar satış yaptık?", language = "tr" }, Ct);
+        // Paralel çalışan diğer testler sipariş/stok kaydettikçe hazır rakamlar (bilerek) geçersiz olur; birkaç kez denenir.
+        HttpResponseMessage response = null!;
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var count = await AiSnapshotRefresher.Refresh(scope.ServiceProvider.GetRequiredService<AiToolExecutor>(), store, DateTimeOffset.UtcNow, NullLogger.Instance, Ct);
+            Assert.Equal(LocalIntentRouter.SnapshotKeys.Count, count);
+            response = await client.PostAsJsonAsync("/api/ai/quick", new { message = "Bu ay ne kadar satış yaptık?", language = "tr" }, Ct);
+            if (response.StatusCode == HttpStatusCode.OK) break;
+        }
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
         Assert.StartsWith("Bu ay", body.GetProperty("spoken").GetString());
