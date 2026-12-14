@@ -42,6 +42,10 @@ public sealed class NodeRow
     public bool Gpu { get; set; }
     public bool Online { get; set; }
     public int Running { get; set; }
+    // Veri cevabı verilmiş, yorumu hâlâ yazılan sorular (yorum, işi alan bilgisayarda yazılır).
+    public int Commenting { get; set; }
+    public int Load => Running + Commenting;
+    public int Free => Math.Max(0, Capacity - Load);
 }
 
 public sealed class AiJobQueue(AppDbContext db)
@@ -75,7 +79,10 @@ public sealed class AiJobQueue(AppDbContext db)
     public Task<List<NodeRow>> Nodes(CancellationToken ct) => Query<NodeRow>("""
         SELECT n."Name", n."Priority", n."Capacity", n."AcceptFast", n."AcceptThink", n."Gpu",
                n."LastSeen" > now() - interval '20 seconds' AS "Online",
-               (SELECT count(*)::int FROM "AiClusterJobs" j WHERE j."Node"=n."Name" AND j."State"='running' AND j."LeaseUntil">now()) AS "Running"
+               (SELECT count(*)::int FROM "AiClusterJobs" j WHERE j."Node"=n."Name" AND j."State"='running' AND j."LeaseUntil">now()) AS "Running",
+               -- 2 dakikadır hiç ilerlemeyen yorum (ör. bilgisayar kapandı) sayılmaz.
+               (SELECT count(*)::int FROM "AiClusterJobs" j WHERE j."Node"=n."Name" AND j."State"='done' AND j."UpdatedAt">now()-interval '2 minutes'
+                    AND j."Response" IS NOT NULL AND (j."Response"::jsonb->>'commentaryPending')='true') AS "Commenting"
         FROM "AiClusterNodes" n ORDER BY n."Priority", n."Name"
         """, ct);
 
@@ -152,10 +159,14 @@ public sealed class AiJobQueue(AppDbContext db)
         if (nodes.Where(n => n.Name == node.Node).Sum(n => n.Running) >= node.Capacity) return null;
         // Daha öncelikli bilgisayarlardaki boş yer kadar hızlı soru onlara bırakılır. 6 saniyeyi geçen
         // soru ise bekletilmez (öncelikli bilgisayar aniden kapanmış olabilir).
-        var better = nodes.Where(n => n.Online && n.AcceptFast && n.Name != node.Node && n.Priority < node.Priority).ToList();
-        var betterFree = better.Sum(n => Math.Max(0, n.Capacity - n.Running));
-        // Ekran kartı istenen soruda yalnız öncelikli ekran kartlı bilgisayarların boş yeri sayılır.
-        var betterGpuFree = node.Gpu ? better.Where(n => n.Gpu).Sum(n => Math.Max(0, n.Capacity - n.Running)) : betterFree;
+        // Boş yer hesabında yazılmakta olan yorumlar da sayılır: veri cevabı çabuk biter ama yorum kartı meşgul eder.
+        var others = nodes.Where(n => n.Online && n.AcceptFast && n.Name != node.Node).ToList();
+        var betterFree = others.Where(n => n.Priority < node.Priority).Sum(n => n.Free);
+        // Ekran kartı istenen soru, o an daha az işi olan ekran kartlı bilgisayara bırakılır; eşitlikte öncelik karar verir.
+        var myLoad = nodes.Where(n => n.Name == node.Node).Sum(n => n.Load);
+        var betterGpuFree = node.Gpu
+            ? others.Where(n => n.Gpu && (n.Load < myLoad || n.Load == myLoad && n.Priority < node.Priority)).Sum(n => n.Free)
+            : betterFree;
         // Ekran kartı istenen soru (yorumu da aynı bilgisayarda yazılır) ekran kartlı bilgisayara bırakılır.
         // Açık ekran kartlı bilgisayar yoksa veya soru 15 saniyedir bekliyorsa kartsız bilgisayar da alır.
         var takeGpu = node.Gpu || !nodes.Any(n => n.Online && n.AcceptFast && n.Gpu && n.Name != node.Node);
