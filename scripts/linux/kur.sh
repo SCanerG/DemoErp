@@ -29,7 +29,21 @@ sudo apt-get install -y -qq git curl ca-certificates gnupg pciutils ubuntu-drive
     || sudo apt-get install -y -qq git curl ca-certificates gnupg pciutils >/dev/null
 
 # 2) NVIDIA sürücüsü. Kurulursa bilgisayar yeniden başlatılmalı.
-KART="$(lspci 2>/dev/null | grep -i 'vga\|3d' | grep -i nvidia | head -n 1 | sed 's/.*: //' || true)"
+# NVIDIA ekran kartının adını yazar (yoksa boş). Önce çekirdeğin PCI listesine bakar (üretici 0x10de, sınıf 0x03 = ekran);
+# lspci olmasa veya kartı farklı adlandırsa da kart bulunur. Ad için varsa lspci, yoksa nvidia-smi kullanılır.
+nvidia_karti() {
+    local aygit ad=""
+    for aygit in /sys/bus/pci/devices/*; do
+        [ "$(cat "$aygit/vendor" 2>/dev/null)" = 0x10de ] || continue
+        case "$(cat "$aygit/class" 2>/dev/null)" in 0x03*) ;; *) continue ;; esac
+        ad="$(lspci -s "${aygit##*/}" 2>/dev/null | sed 's/.*: //' || true)"
+        [ -n "$ad" ] || ad="$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -n 1 || true)"
+        echo "${ad:-NVIDIA ekran kartı}"
+        return 0
+    done
+    lspci 2>/dev/null | grep -i -E 'vga|3d|display' | grep -i nvidia | head -n 1 | sed 's/.*: //' || true
+}
+KART="$(nvidia_karti)"
 if [ -n "$KART" ]; then
     echo "Ekran kartı: $KART"
     if ! (command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi >/dev/null 2>&1); then
