@@ -89,7 +89,7 @@ The **Live chat** page has a second tab, **Local · written answers**: speak a q
 
 ### Optional CPU + GPU mode
 
-Set `OLLAMA_GPU_ENDPOINT=http://host.docker.internal:11434` in `.env` and run Ollama for Windows on the same computer (`ollama pull qwen3:1.7b`), then `docker compose up -d backend`. The page then offers **CPU only** and **CPU + GPU**. CPU only runs on the Docker Ollama with `num_gpu=0`. If the graphics-card Ollama is stopped or fails, the answer is given on the CPU and the page says so. Only `http://host.docker.internal:11434` and `http://127.0.0.1:11435` are accepted.
+Set `OLLAMA_GPU_ENDPOINT=http://host.docker.internal:11434` in `.env` and run Ollama for Windows on the same computer (`ollama pull qwen3:1.7b`), then `docker compose up -d backend`. The page then offers **CPU only** and **CPU + GPU**. CPU only runs on the Docker Ollama with `num_gpu=0`. If the graphics-card Ollama is stopped or fails, the answer is given on the CPU and the page says so. Only `http://host.docker.internal:11434` and `http://127.0.0.1:11435` are accepted. On Linux the GPU Ollama runs in Docker on `127.0.0.1:11435` (`docker-compose.linux-gpu.yml`, see `docs/LINUX.tr.md`).
 
 A laptop with a GeForce GTX 1050 powered off under medium GPU load (about 600 prompt tokens) on 7 December 2026, with an older and with a current driver. Small requests passed. Test GPU mode on hardware that passes a GPU stress test.
 
