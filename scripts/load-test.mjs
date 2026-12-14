@@ -7,6 +7,9 @@
 // Kullanım (PowerShell):
 //   $env:LOAD_EMAIL="..."; $env:LOAD_PASSWORD="..."; node scripts/load-test.mjs --api https://demoproject.scgenco.com/api --users 20 --rounds 3
 // Seçenekler: --mode quick|data|both (varsayılan both), --compute cpu|gpu (varsayılan cpu), --think-time 2000 (ms, kişi başı sorular arası bekleme)
+// Test hesapları: --test-accounts 10 ile test1@demo.com ... test10@demo.com hesapları LOAD_PASSWORD şifresiyle kullanılır;
+// yoksa önce kayıt sayfasındaki gibi açılır (en düşük yetki: Viewer, yalnız okur). Şifre en az 12 karakter olmalıdır.
+// Hesaplar sonra Yönetim > Kullanıcılar ekranından pasifleştirilebilir veya silinebilir.
 // Not: normal yol kullanıcı başına dakikada AiAssistant:RequestsPerMinute (varsayılan 10) soruyla sınırlıdır. Tek hesapla çok
 // kişi canlandırılırsa 429 görülür; bunlar "quota" olarak ayrı sayılır. Gerçekçi ölçüm için LOAD_ACCOUNTS="e1:p1,e2:p2" ile
 // birden fazla hesap verilebilir; sanal kişiler hesaplara sırayla dağıtılır.
@@ -36,7 +39,7 @@ export function summarize(samples) {
 }
 
 export function parseArgs(argv) {
-  const options = { api: 'http://localhost:5080/api', users: 10, rounds: 3, mode: 'both', compute: 'cpu', thinkTime: 2000 };
+  const options = { api: 'http://localhost:5080/api', users: 10, rounds: 3, mode: 'both', compute: 'cpu', thinkTime: 2000, testAccounts: 0 };
   for (let i = 0; i < argv.length; i += 2) {
     const [key, value] = [argv[i], argv[i + 1]];
     if (key === '--api') options.api = value.replace(/\/$/, '');
@@ -45,16 +48,22 @@ export function parseArgs(argv) {
     else if (key === '--mode') options.mode = value;
     else if (key === '--compute') options.compute = value;
     else if (key === '--think-time') options.thinkTime = Number(value);
+    else if (key === '--test-accounts') options.testAccounts = Number(value);
     else throw new Error(`Unknown option ${key}`);
   }
   if (!(options.users >= 1 && options.users <= 200) || !(options.rounds >= 1 && options.rounds <= 50)) throw new Error('Use 1-200 users and 1-50 rounds.');
+  if (!(options.testAccounts >= 0 && options.testAccounts <= 50)) throw new Error('Use 0-50 test accounts.');
   if (!['quick', 'data', 'both'].includes(options.mode) || !['cpu', 'gpu'].includes(options.compute)) throw new Error('Invalid --mode or --compute.');
   const url = new URL(options.api);
   if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) throw new Error('Use HTTPS for a remote API so the password is not sent in clear text.');
   return options;
 }
 
-export function accounts(env) {
+export function accounts(env, testAccounts = 0) {
+  if (testAccounts > 0) {
+    if (!env.LOAD_PASSWORD || env.LOAD_PASSWORD.length < 12) throw new Error('Set LOAD_PASSWORD to a password of at least 12 characters for the test accounts.');
+    return Array.from({ length: testAccounts }, (_, i) => ({ email: `test${i + 1}@demo.com`, password: env.LOAD_PASSWORD, create: true }));
+  }
   const list = env.LOAD_ACCOUNTS ? env.LOAD_ACCOUNTS.split(',').map(pair => { const i = pair.indexOf(':'); return { email: pair.slice(0, i), password: pair.slice(i + 1) }; })
     : env.LOAD_EMAIL && env.LOAD_PASSWORD ? [{ email: env.LOAD_EMAIL, password: env.LOAD_PASSWORD }] : [];
   if (!list.length || list.some(a => !a.email || !a.password)) throw new Error('Set LOAD_EMAIL and LOAD_PASSWORD (or LOAD_ACCOUNTS="email:password,...").');
@@ -66,6 +75,16 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function call(api, token, path, init = {}) {
   const response = await fetch(api + path, { ...init, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init.headers } });
   return response;
+}
+
+// Giriş/kayıt dakikada 20 istekle sınırlıdır; sınıra takılınca bir dakika beklenip yeniden denenir.
+async function auth(api, path, body, log) {
+  for (let attempt = 0; ; attempt++) {
+    const response = await call(api, null, path, { method: 'POST', body: JSON.stringify(body) });
+    if (response.status !== 429 || attempt >= 3) return response;
+    log('Giriş sınırına takıldı, 1 dakika bekleniyor…');
+    await sleep(61_000);
+  }
 }
 
 function failure(response) {
@@ -112,11 +131,19 @@ async function data(api, token, question, cluster, compute) {
 
 export async function run(options, env, log = console.log) {
   const tokens = [];
-  for (const account of accounts(env)) {
-    const response = await call(options.api, null, '/auth/login', { method: 'POST', body: JSON.stringify({ email: account.email, password: account.password }) });
-    if (!response.ok) throw new Error(`Login failed for one account (HTTP ${response.status}).`);
+  let created = 0;
+  for (const account of accounts(env, options.testAccounts)) {
+    if (account.create) {
+      // 201: açıldı, 409: zaten var. Önce kayıt denenir ki var olan hesap için boşuna giriş hatası sayılmasın.
+      const registered = await auth(options.api, '/auth/register', { name: `Yuk testi ${account.email.split('@')[0]}`, email: account.email, password: account.password }, log);
+      if (registered.status === 201) created++;
+      else if (registered.status !== 409) throw new Error(`Could not create ${account.email} (HTTP ${registered.status}).`);
+    }
+    const response = await auth(options.api, '/auth/login', { email: account.email, password: account.password }, log);
+    if (!response.ok) throw new Error(`Login failed for ${account.email} (HTTP ${response.status}). If the account already existed, check its password.`);
     tokens.push((await response.json()).accessToken);
   }
+  if (created) log(`${created} test hesabı açıldı.`);
   const status = await (await call(options.api, tokens[0], '/ai/status')).json();
   log(`API ${options.api} · küme: ${status.cluster ? 'açık' : 'kapalı'} · ${options.users} kişi × ${options.rounds} soru · hesap: ${tokens.length}`);
   const samples = { quick: [], data: [] };
