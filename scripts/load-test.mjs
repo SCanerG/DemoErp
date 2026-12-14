@@ -36,7 +36,7 @@ export function summarize(samples) {
   const ok = samples.filter(s => s.ok).map(s => s.ms);
   const errors = {};
   for (const s of samples.filter(s => !s.ok)) errors[s.error] = (errors[s.error] ?? 0) + 1;
-  return { count: samples.length, ok: ok.length, errors, p50: percentile(ok, 50), p95: percentile(ok, 95), max: ok.length ? Math.max(...ok) : null };
+  return { count: samples.length, ok: ok.length, errors, mean: ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null, p50: percentile(ok, 50), p95: percentile(ok, 95), max: ok.length ? Math.max(...ok) : null };
 }
 
 export function parseArgs(argv) {
@@ -185,7 +185,7 @@ export async function run(options, env, log = console.log) {
   for (const [name, list] of Object.entries(samples)) if (list.length) {
     const s = report[name] = summarize(list);
     const fmt = v => v === null ? '-' : `${(v / 1000).toFixed(2)} sn`;
-    log(`${name.padEnd(6)} ${s.ok}/${s.count} başarılı · orta ${fmt(s.p50)} · %95 ${fmt(s.p95)} · en kötü ${fmt(s.max)}${Object.keys(s.errors).length ? ' · ' + JSON.stringify(s.errors) : ''}`);
+    log(`${name.padEnd(6)} ${s.ok}/${s.count} başarılı · ortalama ${fmt(s.mean)} · medyan ${fmt(s.p50)} · %95 ${fmt(s.p95)} · en kötü ${fmt(s.max)}${Object.keys(s.errors).length ? ' · ' + JSON.stringify(s.errors) : ''}`);
   }
   if (Object.keys(nodes).length) log(`Cevaplayan bilgisayarlar: ${JSON.stringify(nodes)}`);
   log(`Toplam ${seconds.toFixed(1)} sn`);
