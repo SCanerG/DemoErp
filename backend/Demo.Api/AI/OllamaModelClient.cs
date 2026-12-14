@@ -8,14 +8,14 @@ using Demo.Api.Errors;
 namespace Demo.Api.AI;
 
 // Native Ollama adapter. No credentials, model downloads, external tools or provider-side history.
-public sealed class OllamaModelClient(AiAssistantOptions settings, HttpClient http, AiResponseDiagnostics? diagnostics = null, ILogger<OllamaModelClient>? logger = null, Knowledge.LocalModelGate? gate = null) : IAiModelClient
+public sealed class OllamaModelClient(AiAssistantOptions settings, HttpClient http, AiResponseDiagnostics? diagnostics = null, ILogger<OllamaModelClient>? logger = null, Knowledge.LocalModelGate? gate = null, Knowledge.GpuModelGate? gpuGate = null) : IAiModelClient
 {
     // Normal sohbet adımı. Yerel model çağrıları sıraya alınır ve süre sınırı uygulanır.
     public async Task<AiModelTurn> Complete(IReadOnlyList<AiModelMessage> messages, IReadOnlyList<AiToolDefinition> tools, CancellationToken ct)
     {
         if(messages.Sum(m=>m.Text.Length+(m.Calls?.Sum(c=>c.Arguments.Length)??0))>32000) throw new BusinessException("aiContextLimit",400);
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct); deadline.CancelAfter(TimeSpan.FromSeconds(settings.TimeoutSeconds));
-        using var lease=await (gate??Knowledge.LocalModelGate.Shared).Enter(deadline.Token);
+        using var lease=await Gate.Enter(deadline.Token);
         return await CompleteCore(messages,tools,deadline.Token);
     }
     // Loads the model into memory without generating, so the first spoken question does not wait for it.
@@ -31,7 +31,7 @@ public sealed class OllamaModelClient(AiAssistantOptions settings, HttpClient ht
     public async Task<(JsonElement Message, int Tokens)> Think(string model, IReadOnlyList<object> messages, IReadOnlyList<AiToolDefinition> tools, CancellationToken ct)
     {
         if (!settings.Configured || settings.Provider != "Ollama") throw new BusinessException("aiNotConfigured", 503);
-        using var lease = await (gate ?? Knowledge.LocalModelGate.Shared).Enter(ct);
+        using var lease = await Gate.Enter(ct);
         var options = Options();
         options["temperature"] = 0.2; options["num_predict"] = 2000; options["num_ctx"] = 8192;
         var payload = new Dictionary<string, object> {
@@ -51,7 +51,7 @@ public sealed class OllamaModelClient(AiAssistantOptions settings, HttpClient ht
     public async Task<(string Text, int Tokens)> Stream(IReadOnlyList<object> messages, Func<string, Task> onText, CancellationToken ct)
     {
         if (!settings.Configured || settings.Provider != "Ollama") throw new BusinessException("aiNotConfigured", 503);
-        using var lease = await (gate ?? Knowledge.LocalModelGate.Shared).Enter(ct);
+        using var lease = await Gate.Enter(ct);
         var options = Options();
         options["temperature"] = 0.3; options["num_predict"] = 220;
         // Yorum için ayrı model ayarlıysa o kullanılır; o bilgisayarda yüklü değilse (404) ana modelle tekrar denenir.
@@ -94,6 +94,8 @@ public sealed class OllamaModelClient(AiAssistantOptions settings, HttpClient ht
         return (text.ToString(), tokens);
     }
     private bool UsesGpu =>OllamaCompute.Current == "gpu" && settings.OllamaGpuEndpoint.Length > 0 && OllamaCompute.Choice?.FellBack != true;
+    // Ekran kartına giden istek kendi sırasını kullanır (aynı anda birkaç yorum); diğerleri işlemci sırasını.
+    private Knowledge.LocalModelGate Gate => UsesGpu && gpuGate is not null ? gpuGate.Gate : gate ?? Knowledge.LocalModelGate.Shared;
     private string Endpoint => UsesGpu ? settings.OllamaGpuEndpoint : settings.OllamaEndpoint;
     // Ekran kartındaki Ollama yanıt vermezse aynı isteği işlemcide dener.
     private async Task<HttpResponseMessage> SendWithFallback(Dictionary<string, object> payload, CancellationToken ct)

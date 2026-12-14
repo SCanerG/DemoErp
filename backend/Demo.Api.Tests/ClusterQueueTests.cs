@@ -94,6 +94,42 @@ public sealed class ClusterQueueTests(ApiFixture fixture) : IClassFixture<ApiFix
     }
 
     [Fact]
+    public async Task Graphics_card_questions_go_only_to_graphics_card_computers()
+    {
+        await using var scope = await Empty();
+        var queue = scope.ServiceProvider.GetRequiredService<AiJobQueue>();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var (user, _) = await User();
+        var noCard = new ClusterOptions { Enabled = true, Node = "no-card", Priority = 1, Capacity = 4 };
+        await queue.Heartbeat(noCard, Ct);
+        await queue.Heartbeat(Home, Ct);
+
+        var gpu = await queue.Submit(new(Guid.NewGuid(), new AiChatRequest("Bu ay ne kadar satış yaptık?", "tr", Compute: "gpu", Commentary: true)), user, "Viewer", 0, Ct);
+        Assert.Null(await queue.Claim(noCard, Ct)); // the card computer is online: left for it
+        Assert.Equal(gpu, (await queue.Claim(Home, Ct))!.Id); // not held back by the preferred computer without a card
+
+        var cpu = await queue.Submit(Question(), user, "Viewer", 0, Ct);
+        Assert.Equal(cpu, (await queue.Claim(noCard, Ct))!.Id); // processor questions still go anywhere
+
+        // The card computer is full: after 15 seconds the computer without a card helps.
+        var waiting = await queue.Submit(new(Guid.NewGuid(), new AiChatRequest("Stok durumu", "tr", Compute: "gpu")), user, "Viewer", 0, Ct);
+        Assert.Null(await queue.Claim(noCard, Ct));
+        await db.Database.ExecuteSqlRawAsync("""UPDATE "AiClusterJobs" SET "CreatedAt"=now()-interval '16 seconds' WHERE "Id"={0}""", [waiting], Ct);
+        Assert.Equal(waiting, (await queue.Claim(noCard, Ct))!.Id);
+    }
+
+    [Fact]
+    public async Task Graphics_card_questions_are_answered_when_no_card_computer_is_online()
+    {
+        await using var scope = await Empty();
+        var queue = scope.ServiceProvider.GetRequiredService<AiJobQueue>();
+        var (user, _) = await User();
+        await queue.Heartbeat(Work, Ct);
+        var id = await queue.Submit(new(Guid.NewGuid(), new AiChatRequest("Bu ay ne kadar satış yaptık?", "tr", Compute: "gpu")), user, "Viewer", 0, Ct);
+        Assert.Equal(id, (await queue.Claim(Work, Ct))!.Id);
+    }
+
+    [Fact]
     public async Task Thinking_is_refused_when_no_thinking_computer_is_online()
     {
         await using var scope = await Empty();

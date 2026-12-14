@@ -120,6 +120,7 @@ builder.Services.AddScoped<Demo.Api.AI.Knowledge.IKnowledgeGrounding,Demo.Api.AI
 builder.Services.AddScoped<Demo.Api.AI.Knowledge.KnowledgeAgent>();
 builder.Services.AddHostedService<Demo.Api.AI.Knowledge.KnowledgeWorker>();
 builder.Services.AddSingleton(new Demo.Api.AI.Knowledge.LocalModelGate(builder.Configuration.GetValue("LocalInference:Concurrency", 1), builder.Configuration.GetValue("LocalInference:QueueLimit", 8)));
+builder.Services.AddSingleton(new Demo.Api.AI.Knowledge.GpuModelGate(builder.Configuration.GetValue("LocalInference:GpuConcurrency", 4), builder.Configuration.GetValue("LocalInference:GpuQueueLimit", 16)));
 builder.Services.AddSingleton(sp => Demo.Api.AI.Monitoring.MonitoringOptions.Read(sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddScoped<Demo.Api.AI.Monitoring.IMonitoringAnalysis, Demo.Api.AI.Monitoring.MonitoringAnalysisService>();
 builder.Services.AddScoped<Demo.Api.AI.Monitoring.OperationalAlerts>();

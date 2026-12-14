@@ -152,8 +152,13 @@ public sealed class AiJobQueue(AppDbContext db)
         if (nodes.Where(n => n.Name == node.Node).Sum(n => n.Running) >= node.Capacity) return null;
         // Daha öncelikli bilgisayarlardaki boş yer kadar hızlı soru onlara bırakılır. 6 saniyeyi geçen
         // soru ise bekletilmez (öncelikli bilgisayar aniden kapanmış olabilir).
-        var betterFree = nodes.Where(n => n.Online && n.AcceptFast && n.Name != node.Node && n.Priority < node.Priority)
-            .Sum(n => Math.Max(0, n.Capacity - n.Running));
+        var better = nodes.Where(n => n.Online && n.AcceptFast && n.Name != node.Node && n.Priority < node.Priority).ToList();
+        var betterFree = better.Sum(n => Math.Max(0, n.Capacity - n.Running));
+        // Ekran kartı istenen soruda yalnız öncelikli ekran kartlı bilgisayarların boş yeri sayılır.
+        var betterGpuFree = node.Gpu ? better.Where(n => n.Gpu).Sum(n => Math.Max(0, n.Capacity - n.Running)) : betterFree;
+        // Ekran kartı istenen soru (yorumu da aynı bilgisayarda yazılır) ekran kartlı bilgisayara bırakılır.
+        // Açık ekran kartlı bilgisayar yoksa veya soru 15 saniyedir bekliyorsa kartsız bilgisayar da alır.
+        var takeGpu = node.Gpu || !nodes.Any(n => n.Online && n.AcceptFast && n.Gpu && n.Name != node.Node);
         var lease = Guid.NewGuid().ToString("N");
         var rows = await Query<ClaimedJob>("""
             UPDATE "AiClusterJobs" SET "State"='running',"Node"={0},"Lease"={1},"LeaseUntil"=now()+interval '30 seconds',
@@ -163,14 +168,16 @@ public sealed class AiJobQueue(AppDbContext db)
                 WHERE (j."State"='queued' OR (j."State"='running' AND j."LeaseUntil"<now()))
                   AND j."Attempts"<{5}
                   AND (j."AvoidNode" IS DISTINCT FROM {0} OR j."UpdatedAt"<now()-interval '10 seconds')
+                  AND ({6} OR COALESCE(j."Request"::jsonb->>'compute','') <> 'gpu' OR j."CreatedAt"<now()-interval '15 seconds')
                   AND ((j."Kind"='think' AND {3}) OR (j."Kind"='fast' AND {2} AND (
                         j."CreatedAt"<now()-interval '6 seconds'
                         OR (SELECT count(*) FROM "AiClusterJobs" o WHERE o."State"='queued' AND o."Kind"='fast'
-                            AND (o."CreatedAt",o."Id")<(j."CreatedAt",j."Id")) >= {4})))
+                            AND (o."CreatedAt",o."Id")<(j."CreatedAt",j."Id"))
+                            >= CASE WHEN COALESCE(j."Request"::jsonb->>'compute','')='gpu' THEN {7} ELSE {4} END)))
                 ORDER BY j."CreatedAt", j."Id"
                 FOR UPDATE SKIP LOCKED LIMIT 1)
             RETURNING "Id","UserId","Role","SecurityVersion","Request","Lease"
-            """, ct, node.Node, lease, node.Fast, node.Think, betterFree, MaxAttempts);
+            """, ct, node.Node, lease, node.Fast, node.Think, betterFree, MaxAttempts, takeGpu, betterGpuFree);
         return rows.FirstOrDefault();
     }
 

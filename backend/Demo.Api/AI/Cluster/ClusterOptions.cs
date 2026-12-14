@@ -28,7 +28,8 @@ public sealed class ClusterOptions
             Enabled = Flag("Enabled", false) && Regex.IsMatch(node, "^[a-zA-Z0-9_-]{1,40}$"),
             Node = node, Gpu = gpu,
             Priority = Number("Priority", 10, 1, 1000),
-            Capacity = Number("Capacity", 1, 1, 4),
+            // Ekran kartlı bilgisayar aynı anda 4 soru alır (kart 4 yorumu birlikte yazar); kartsız olan 1.
+            Capacity = Number("Capacity", gpu ? 4 : 1, 1, 8),
             Fast = Flag("Fast", true),
             // Düşünme modu büyük model gerektirir; ekran kartı tanımlı değilse açılamaz.
             Think = Flag("Think", false) && gpu

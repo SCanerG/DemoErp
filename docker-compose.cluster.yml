@@ -11,6 +11,7 @@ services:
       Cluster__Enabled: "true"
       Cluster__Node: ${CLUSTER_NODE:?CLUSTER_NODE .env dosyasinda tanimli olmali}
       Cluster__Priority: ${CLUSTER_PRIORITY:-10}
-      Cluster__Capacity: ${CLUSTER_CAPACITY:-1}
+      # Boşsa: ekran kartlı bilgisayarda 4, kartsızda 1.
+      Cluster__Capacity: ${CLUSTER_CAPACITY:-}
       Cluster__Fast: ${CLUSTER_FAST:-true}
       Cluster__Think: ${CLUSTER_THINK:-false}

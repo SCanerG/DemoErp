@@ -15,9 +15,10 @@ public sealed class LocalModelGate
     public int Concurrency { get; }
     public int QueueLimit { get; }
     public int Pending => Volatile.Read(ref pending);
-    public LocalModelGate(int concurrency = 1, int queueLimit = 8)
+    // maxConcurrency: işlemci için 2, ekran kartı için 8 (kart aynı anda birkaç isteği işleyebilir).
+    public LocalModelGate(int concurrency = 1, int queueLimit = 8, int maxConcurrency = 2)
     {
-        if (concurrency is < 1 or > 2 || queueLimit is < 1 or > 32) throw new InvalidOperationException("Invalid local inference limits.");
+        if (concurrency < 1 || concurrency > maxConcurrency || maxConcurrency > 8 || queueLimit is < 1 or > 32) throw new InvalidOperationException("Invalid local inference limits.");
         Concurrency = concurrency; QueueLimit = queueLimit; capacity = concurrency + queueLimit; semaphore = new(concurrency, concurrency);
     }
     // Sıra alır; dönen nesne bırakılınca (Dispose) sıra boşalır.
@@ -32,6 +33,12 @@ public sealed class LocalModelGate
         private int disposed;
         public void Dispose() { if (Interlocked.Exchange(ref disposed, 1) == 0) { owner.semaphore.Release(); Interlocked.Decrement(ref owner.pending); } }
     }
+}
+// Ekran kartındaki Ollama için ayrı sıra. Kart, OLLAMA_NUM_PARALLEL kadar isteği aynı anda işler;
+// işlemci sırasından ayrı olduğu için işlemcideki iş ekran kartı işini bekletmez.
+public sealed class GpuModelGate(int concurrency = 4, int queueLimit = 16)
+{
+    public LocalModelGate Gate { get; } = new(concurrency, queueLimit, maxConcurrency: 8);
 }
 public interface IKnowledgeEmbeddingProvider {
     Task<EmbeddingBatch> Embed(IReadOnlyList<string> texts,CancellationToken ct);

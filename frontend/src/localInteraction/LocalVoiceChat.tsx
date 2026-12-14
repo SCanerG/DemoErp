@@ -55,7 +55,8 @@ export function LocalVoiceChat({ phone = false }: { phone?: boolean }) {
   const [typed, setTyped] = useState('');
   const [error, setError] = useState('');
   const [elapsed, setElapsed] = useState(0);
-  const [compute, setCompute] = useState<Mode>(() => { const saved = sessionStorage.getItem('demoerp.local-chat.compute'); return saved === 'gpu' || saved === 'think' ? saved : 'cpu'; });
+  const [compute, setCompute] = useState<Mode>(() => { const saved = sessionStorage.getItem('demoerp.local-chat.compute'); return saved === 'gpu' || saved === 'think' || saved === 'cpu' ? saved : phone ? 'gpu' : 'cpu'; });
+  // Telefonda varsayılan ekran kartıdır: yorum hızlı gelir. Ekran kartı yoksa aşağıda yine işlemci kullanılır.
   const computeRef = useRef<Mode>(compute);
   const choose = (value: Mode) => { computeRef.current = value; sessionStorage.setItem('demoerp.local-chat.compute', value); setCompute(value); };
   // Ses tanıma yeri: bu cihaz (varsa, en hızlısı) ya da sunucuda CPU/GPU. Modelin işlemcisinden bağımsız seçilir.
