@@ -1,0 +1,85 @@
+# Linux ekran kartı eki: NVIDIA kartını Docker içinden kullanır. Windows'taki Ollama ve whisper-gpu.ps1'in Linux karşılığıdır.
+# docker-compose.yml, docker-compose.local-ai.yml ve docker-compose.cluster.yml ile birlikte kullanılır.
+# Gerekenler: NVIDIA sürücüsü ve nvidia-container-toolkit. Rehber: docs/LINUX.tr.md (scripts/linux/kur.sh hepsini kurar).
+#
+# Ekran kartı Ollama'sı CPU Ollama'sıyla aynı ağ alanındadır (network_mode: service:ollama) ve yalnız
+# 127.0.0.1:11435'te dinler; dışarıya port açılmaz. .env: OLLAMA_GPU_ENDPOINT=http://127.0.0.1:11435
+# Ses tanıma için ekran kartı sunucusu isteğe bağlıdır (profil "ses-gpu"):
+#   .env: WHISPER_GPU_ENDPOINT=http://127.0.0.1:11436 ve docker compose ... --profile ses-gpu up -d
+services:
+  ollama-gpu:
+    image: ollama/ollama:latest
+    network_mode: service:ollama
+    entrypoint: ["/bin/sh", "/opt/demoerp/start.sh"]
+    environment:
+      OLLAMA_HOST: "127.0.0.1:11435"
+      # Ekran kartı aynı anda kaç soruya cevap yazar. Bellek yetmezse .env'de OLLAMA_GPU_PARALLEL=2 yapın.
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_GPU_PARALLEL:-4}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_GPU_KEEP_ALIVE:-30m}
+      # Boşlukla ayrılmış model listesi. Düşünme modu olan bilgisayarda qwen3:8b de eklenir.
+      OLLAMA_MODELS_TO_PULL: ${OLLAMA_GPU_MODELS:-qwen3:1.7b}
+      OLLAMA_COMMENTARY_MODEL: ${OLLAMA_COMMENTARY_MODEL:-}
+    volumes:
+      - ollama_gpu_models:/root/.ollama
+      - ./docker/ollama-gpu-start.sh:/opt/demoerp/start.sh:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD-SHELL", "for m in $$OLLAMA_MODELS_TO_PULL; do ollama show $$m >/dev/null || exit 1; done"]
+      interval: 10s
+      timeout: 8s
+      retries: 30
+      start_period: 10m
+    restart: unless-stopped
+
+  backend:
+    depends_on:
+      ollama-gpu:
+        condition: service_healthy
+
+  # Ses tanıma için ekran kartı modeli (Windows'taki whisper-gpu.ps1 ile aynı model).
+  whisper-gpu-model:
+    profiles: ["ses-gpu"]
+    image: curlimages/curl:8.12.1
+    user: "0"
+    entrypoint: ["/bin/sh", "/opt/demoerp/model.sh"]
+    environment:
+      WHISPER_MODEL: ${WHISPER_GPU_MODEL:-large-v3-turbo-q5_0}
+    volumes:
+      - voice_models:/models
+      - ./docker/voice-model.sh:/opt/demoerp/model.sh:ro
+
+  whisper-gpu:
+    profiles: ["ses-gpu"]
+    image: demoerp-whisper-gpu
+    build: ./docker/whisper-gpu
+    network_mode: service:ollama
+    environment:
+      WHISPER_MODEL: ${WHISPER_GPU_MODEL:-large-v3-turbo-q5_0}
+    volumes:
+      - voice_models:/models:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:11436/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    depends_on:
+      whisper-gpu-model:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  ollama_gpu_models:

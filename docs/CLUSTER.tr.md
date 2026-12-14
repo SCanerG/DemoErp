@@ -27,6 +27,8 @@ projeyi `%USERPROFILE%\source\DemoErp` klasörüne indirir, ayarları sorar ve u
 (kod geliştirmek isterseniz betiğe `-Gelistirme` ekleyin). Program sözleşmelerini kendiniz onaylarsınız.
 WSL ilk kez kurulursa bilgisayarı yeniden başlatıp aynı satırı tekrar çalıştırın.
 
+Linux bilgisayar için (Ubuntu, NVIDIA kartı): [LINUX.tr.md](LINUX.tr.md).
+
 Docker Desktop kişisel kullanımda ve küçük işletmelerde ücretsizdir; büyük şirketlerde ücretli lisans ister.
 
 Proje klasöründeki dosyalar (çift tıklayın):
