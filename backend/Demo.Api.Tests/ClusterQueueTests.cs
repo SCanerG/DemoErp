@@ -119,6 +119,38 @@ public sealed class ClusterQueueTests(ApiFixture fixture) : IClassFixture<ApiFix
     }
 
     [Fact]
+    public async Task Graphics_card_questions_go_to_the_card_that_is_writing_fewer_comments()
+    {
+        await using var scope = await Empty();
+        var queue = scope.ServiceProvider.GetRequiredService<AiJobQueue>();
+        var (user, _) = await User();
+        var work = new ClusterOptions { Enabled = true, Node = "work-card", Priority = 1, Capacity = 4, Gpu = true };
+        var home = new ClusterOptions { Enabled = true, Node = "home-card", Priority = 2, Capacity = 4, Gpu = true };
+        await queue.Heartbeat(work, Ct);
+        await queue.Heartbeat(home, Ct);
+        AiJobSubmit Gpu() => new(Guid.NewGuid(), new AiChatRequest("Bu ay ne kadar satış yaptık?", "tr", Compute: "gpu", Commentary: true));
+
+        // Equal load: the preferred work computer takes it. Its data answer is done, its comment is still being written.
+        var first = await queue.Submit(Gpu(), user, "Viewer", 0, Ct);
+        Assert.Null(await queue.Claim(home, Ct));
+        var claimed = (await queue.Claim(work, Ct))!;
+        Assert.Equal(first, claimed.Id);
+        await queue.Complete(claimed, "{\"answer\":\"Bu ay 5 USD.\",\"commentaryPending\":true}", Ct);
+        Assert.Equal(1, (await queue.Nodes(Ct)).Single(n => n.Name == "work-card").Commenting);
+
+        // The work card is busy with that comment, so the next question goes to the idle home card.
+        var second = await queue.Submit(Gpu(), user, "Viewer", 0, Ct);
+        Assert.Null(await queue.Claim(work, Ct));
+        Assert.Equal(second, (await queue.Claim(home, Ct))!.Id);
+
+        // Once the comment is written the work card counts as free again.
+        await queue.Commentary(first, "work-card", "{\"answer\":\"Bu ay 5 USD.\",\"commentaryPending\":false}", Ct);
+        Assert.Equal(0, (await queue.Nodes(Ct)).Single(n => n.Name == "work-card").Commenting);
+        var third = await queue.Submit(Gpu(), user, "Viewer", 0, Ct);
+        Assert.Equal(third, (await queue.Claim(work, Ct))!.Id);
+    }
+
+    [Fact]
     public async Task Graphics_card_questions_are_answered_when_no_card_computer_is_online()
     {
         await using var scope = await Empty();
