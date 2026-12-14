@@ -1116,3 +1116,59 @@ Object.assign(translations, {
 Object.assign(translations, {
   'graphics card unavailable': 'ekran kartı kullanılamadı, işlemciyle yanıtlandı',
 });
+// Ses tanıma için ayrı CPU/GPU seçimi.
+Object.assign(translations, {
+  'Processor for speech recognition': 'Ses tanıma için işlemci',
+  'Speech on CPU': 'Ses → yazı: işlemci (CPU)',
+  'Speech on GPU': 'Ses → yazı: ekran kartı (GPU)',
+  'AI commentary': 'Yapay zekâ yorumu',
+  'Writing…': 'Yazılıyor…',
+  'Data': 'Veri',
+  'Speech recognition can use the graphics card separately from the model, so each combination can be compared. Every question shows where it was transcribed and how long it took.': 'Ses tanıma, modelden ayrı olarak ekran kartında çalıştırılabilir; böylece her birleşim karşılaştırılabilir. Her soruda sesin nerede ve kaç saniyede yazıya çevrildiği görünür.',
+});
+
+// Çoklu bilgisayar sırası.
+Object.assign(translations, {
+  'In the queue': 'Sıradasın', 'Questions ahead of you': 'Önündeki soru', 'Estimated wait': 'Tahmini bekleme',
+  'Waiting for a free computer': 'Boş bilgisayar bekleniyor', 'Computer': 'Bilgisayar', 'Computers': 'Bilgisayarlar',
+  'Offline': 'Kapalı', 'Busy': 'Meşgul', 'Idle': 'Boşta', 'Fast questions': 'Hızlı sorular', 'Thinking mode': 'Düşünme modu',
+});
+const clusterErrors: Record<string, [string, string]> = {
+  clusterNoServer: ['No computer is online to answer right now.', 'Şu anda cevap verebilecek açık bir bilgisayar yok.'],
+  clusterNoThinkServer: ['The thinking computer is offline. Choose another mode.', 'Düşünme bilgisayarı kapalı. Başka bir mod seçin.'],
+  clusterUserLimit: ['You already have three questions waiting.', 'Zaten bekleyen üç sorunuz var.'],
+  clusterQueueFull: ['The queue is full. Try again shortly.', 'Sıra dolu. Kısa süre sonra tekrar deneyin.'],
+  clusterJobFailed: ['The question could not be answered. Ask again.', 'Soru cevaplanamadı. Tekrar sorun.'],
+  clusterJobNotFound: ['The question was not found. Ask again.', 'Soru kaydı bulunamadı. Tekrar sorun.'],
+  clusterDisabled: ['Multi computer mode is off.', 'Çoklu bilgisayar modu kapalı.'],
+};
+for (const [code, [en, tr]] of Object.entries(clusterErrors)) { businessEnglish[code] = en; translations[code] = tr; }
+
+// Telefon için sesli asistan ve "önce rakam" cevapları.
+Object.assign(translations, {
+  'Speech on this device': 'Ses → yazı: bu cihazda',
+  'Reading the answer aloud': 'Cevap sesli okunuyor',
+  'Ask': 'Sor',
+  'Read answers aloud': 'Cevapları sesli oku',
+  'Ready figures': 'Hazır rakam',
+  'just now': 'az önce',
+  'min ago': 'dk önce',
+  'Voice assistant': 'Sesli asistan',
+  'Full view': 'Tam görünüm',
+  'Phone view': 'Telefon görünümü',
+  'Latest answer': 'Son cevap',
+  'Ask, for example: “How much did we sell this month?”': 'Mikrofona dokunup sorun, örneğin: “Bu ay ne kadar satış yaptık?”',
+  'Figures': 'Rakamlar ve tablo',
+  'Settings and typing': 'Ayarlar ve yazarak sorma',
+  'On your phone': 'Telefonda',
+  'Open the voice assistant on your phone and add it to the home screen: it opens full screen with a large microphone and reads answers aloud.': 'Sesli asistanı telefonda açıp ana ekrana ekleyin: tam ekran açılır, büyük bir mikrofon tuşu vardır ve cevabı sesli okur.',
+  'Open voice assistant': 'Sesli asistanı aç',
+  'Common questions such as this month’s sales are answered at once from figures the server prepares every two minutes; the live figures and the AI commentary follow.': 'Bu ayki satış gibi sık sorular, sunucunun iki dakikada bir hazırladığı rakamlardan anında cevaplanır; canlı rakam ve yapay zekâ yorumu arkadan gelir.',
+  'Speech on this device turns your voice into text in the browser itself; only the text is sent. Some phones use the phone maker’s online service for this.': 'Bu cihazda ses tanıma, sesinizi tarayıcının kendisinde yazıya çevirir; sunucuya yalnız metin gider. Bazı telefonlar bunun için telefon üreticisinin internet hizmetini kullanır.',
+});
+
+// "Beni hatırla".
+Object.assign(translations, {
+  'Keep me signed in on this device for 30 days': 'Bu cihazda 30 gün oturumu açık tut',
+  'Use only on your own phone or computer.': 'Yalnız kendi telefonunuzda veya bilgisayarınızda işaretleyin.',
+});

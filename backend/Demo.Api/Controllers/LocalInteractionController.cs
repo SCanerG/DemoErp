@@ -11,13 +11,15 @@ namespace Demo.Api.Controllers;
 [ApiController, Route("api/ai/local"), Authorize(Policy = AccessPolicies.BusinessRead)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class LocalInteractionController(LocalInteractionOptions options, ISpeechToTextProvider stt,
-    ITextToSpeechProvider tts, DesktopOrderAssistant orders, GeminiSpeech gemini, ILogger<LocalInteractionController> logger) : ControllerBase
+    ITextToSpeechProvider tts, DesktopOrderAssistant orders, GeminiSpeech gemini, Demo.Api.AI.Cluster.ClusterOptions cluster,
+    ILogger<LocalInteractionController> logger) : ControllerBase
 {
     [HttpGet("status")]
     public IActionResult Status() => Ok(new {
         computerUse = options.ComputerUseEnabled,
         teaching = options.ComputerUseEnabled && options.TeachingEnabled,
         transcription = options.VoiceEnabled && stt.Ready,
+        gpuTranscription = options.VoiceEnabled && stt.Ready && stt.GpuReady,
         cloudTranscription = options.VoiceEnabled && gemini.Ready,
         synthesis = options.VoiceEnabled && tts.Ready
     });
@@ -34,15 +36,18 @@ public sealed class LocalInteractionController(LocalInteractionOptions options, 
     }
 
     [HttpPost("transcribe"), RequestSizeLimit(1_000_000)]
-    public async Task<IActionResult> Transcribe([FromForm] IFormFile file, CancellationToken ct)
+    // compute=gpu: varsa ekran kartındaki Whisper kullanılır; yoksa veya hata verirse CPU (gpuFallback=true).
+    public async Task<IActionResult> Transcribe([FromForm] IFormFile file, [FromForm] string? compute, CancellationToken ct)
     {
         if (!options.VoiceEnabled || !stt.Ready) throw new BusinessException("localToolUnavailable", 503);
         var timer = Stopwatch.StartNew();
         using var deadline = Deadline(ct);
         try {
-            var text = await stt.Transcribe(await Read(file, 960044, deadline.Token), deadline.Token);
-            logger.LogInformation("Local Turkish speech transcribed in {Milliseconds} ms", timer.ElapsedMilliseconds);
-            return Ok(new { text, milliseconds = timer.ElapsedMilliseconds });
+            var result = await stt.Transcribe(await Read(file, 960044, deadline.Token), string.Equals(compute, "gpu", StringComparison.Ordinal), deadline.Token);
+            logger.LogInformation("Local Turkish speech transcribed on {Compute} in {Milliseconds} ms (GPU fallback: {Fallback})",
+                result.Compute, timer.ElapsedMilliseconds, result.GpuFallback);
+            return Ok(new { text = result.Text, milliseconds = timer.ElapsedMilliseconds, compute = result.Compute, gpuFallback = result.GpuFallback,
+                node = cluster.Enabled ? cluster.Node : null });
         } catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new BusinessException("aiTimeout", 504); }
     }
 

@@ -1,5 +1,6 @@
 // Canlı sohbet sayfası: yerel ve Gemini sekmeleri.
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { t } from '../i18n';
 import { LiveConversation } from '../localInteraction/LiveConversation';
 import { LocalVoiceChat } from '../localInteraction/LocalVoiceChat';
@@ -13,7 +14,7 @@ export default function LiveChat() {
     <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="eyebrow">{t('BUSINESS INSIGHTS')}</p>
       <h1 className="text-3xl font-semibold tracking-tight">{t('Live chat')}</h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-500">{t('Ask about sales, orders and stock by voice, as if you were talking to a colleague.')}</p></div>
-      <span className="ai-badge">{t('Read only')}</span></div>
+      <div className="flex items-center gap-2"><Link className="button-secondary" to="/voice">{t('Phone view')}</Link><span className="ai-badge">{t('Read only')}</span></div></div>
     <div role="tablist" aria-label={t('Live chat mode')} className="flex flex-wrap gap-2">
       {([['gemini', 'Gemini · spoken answers', 'Cloud'], ['local', 'Local · written answers', 'On this server']] as const).map(([value, label, note]) =>
         <button key={value} type="button" role="tab" aria-selected={mode === value} onClick={() => choose(value)}

@@ -6,7 +6,8 @@ using System.Net.Mail;
 namespace Demo.Api.Contracts;
 
 public sealed record RegisterRequest(string Name, string Email, string Password);
-public sealed record LoginRequest(string Email, string Password);
+// RememberMe: "bu cihazda oturumu açık tut" (telefondaki sesli asistan için uzun ömürlü oturum).
+public sealed record LoginRequest(string Email, string Password, bool RememberMe = false);
 public sealed record ProductRequest(string Name, string Description,
     [property: JsonRequired] decimal Price, [property: JsonRequired] bool IsActive, Guid CategoryId = default, [property: JsonConverter(typeof(ProductTypeJsonConverter))] Demo.Api.Domain.ProductType ProductType = Demo.Api.Domain.ProductType.RawMaterial);
 public sealed record UserResponse(Guid Id, string Name, string Email, Demo.Api.Domain.UserRole Role = Demo.Api.Domain.UserRole.Viewer,

@@ -1,0 +1,48 @@
+# Windows kurulum betiklerinin sözdizimi ve küme Docker dosyalarının geçerlilik denetimi.
+name: Windows scripts
+
+on:
+  pull_request:
+    paths: ['scripts/windows/**', 'docker-compose*.yml', '.github/workflows/windows-scripts.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  powershell:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Parse with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $failed = $false
+          foreach ($file in Get-ChildItem scripts/windows/*.ps1) {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$errors)
+            if ($errors) { $failed = $true; $errors | ForEach-Object { Write-Host "$($file.Name): $_" } }
+          }
+          if ($failed) { exit 1 }
+      - name: Write and read settings
+        shell: powershell
+        run: |
+          . ./scripts/windows/ortak.ps1
+          Yaz 'CLUSTER_NODE' 'ci'
+          Yaz 'JWT_SECRET' 'abc$def;ghi=jkl'
+          Yaz 'CLUSTER_NODE' 'ci2'
+          if ((Oku 'CLUSTER_NODE') -ne 'ci2' -or (Oku 'JWT_SECRET') -ne 'abc$def;ghi=jkl') { exit 1 }
+          if (@(Get-Content .env).Count -ne 2) { exit 1 }
+
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate cluster and tunnel files
+        run: |
+          printf "CLUSTER_NODE='ci'\n" > .env
+          files="-f docker-compose.yml -f docker-compose.local-ai.yml -f docker-compose.cluster.yml -f docker-compose.tunnel.yml"
+          docker compose $files config | grep -q 'Host=postgres;Port=5432'
+          printf "CLUSTER_DB='Host=shared;Password=a\$b'\n" >> .env
+          docker compose $files config | grep -q 'Host=shared'

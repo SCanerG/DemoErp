@@ -17,6 +17,7 @@ services:
     environment:
       OLLAMA_HOST: "127.0.0.1:11434"
       OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_COMMENTARY_MODEL: ${OLLAMA_COMMENTARY_MODEL:-}
     volumes:
       - ollama_models:/root/.ollama
       - ./docker/ollama-start.sh:/opt/demoerp/start.sh:ro
@@ -35,10 +36,30 @@ services:
     user: "0"
     entrypoint: ["/bin/sh", "/opt/demoerp/model.sh"]
     environment:
-      WHISPER_MODEL: ${WHISPER_MODEL:-small}
+      WHISPER_MODEL: ${WHISPER_MODEL:-small-q5_1}
     volumes:
       - voice_models:/models
       - ./docker/voice-model.sh:/opt/demoerp/model.sh:ro
+
+  # Kalıcı Whisper sunucusu (CPU): model bir kez yüklenir. Yalnız iç ağda; dışarıya port açılmaz.
+  whisper:
+    image: demoerp-whisper
+    build: ./docker/whisper
+    environment:
+      WHISPER_MODEL: ${WHISPER_MODEL:-small-q5_1}
+      WHISPER_THREADS: ${WHISPER_THREADS:-}
+    volumes:
+      - voice_models:/models:ro
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    depends_on:
+      voice-model:
+        condition: service_completed_successfully
+    restart: unless-stopped
 
   backend:
     image: demoerp-backend-local-ai
@@ -47,13 +68,13 @@ services:
     # Shares Ollama's network namespace, so Ollama stays reachable on loopback only and is not published.
     network_mode: service:ollama
     ports: !reset []
-    volumes:
-      - voice_models:/models:ro
     environment:
       AiAssistant__Enabled: ${AI_ENABLED:-true}
       AiAssistant__Provider: ${AI_PROVIDER:-Ollama}
       AiAssistant__TimeoutSeconds: ${AI_TIMEOUT_SECONDS:-120}
       OLLAMA_MODEL: qwen3:1.7b
+      # Canlı sohbetteki yapay zekâ yorumu için ayrı model (ör. qwen3.5:4b). Boşsa yukarıdaki model kullanılır.
+      OLLAMA_COMMENTARY_MODEL: ${OLLAMA_COMMENTARY_MODEL:-}
       OLLAMA_CONTEXT_WINDOW: 4096
       # Optional GPU mode for the Live chat page: the Windows Ollama, reached through Docker Desktop (see docs).
       OLLAMA_GPU_ENDPOINT: ${OLLAMA_GPU_ENDPOINT:-}
@@ -61,8 +82,10 @@ services:
       LocalInteraction__VoiceEnabled: "true"
       LocalInteraction__TeachingEnabled: "true"
       LocalInteraction__ComputerUseEnabled: "true"
-      LocalInteraction__WhisperExecutable: /usr/local/bin/whisper-cli
-      LocalInteraction__WhisperModel: /models/ggml-${WHISPER_MODEL:-small}.bin
+      # Ses tanıma: CPU sunucusu her zaman; ekran kartı sunucusu isteğe bağlı (Windows'ta, bkz. docs/VOICE_COMMUNICATION.md).
+      LocalInteraction__WhisperEndpoint: http://whisper:8080
+      LocalInteraction__WhisperGpuEndpoint: ${WHISPER_GPU_ENDPOINT:-}
+      LocalInteraction__WhisperShortContext: ${WHISPER_SHORT_CONTEXT:-true}
       LocalInteraction__EspeakExecutable: /usr/bin/espeak-ng
       LocalInteraction__TesseractExecutable: /usr/bin/tesseract
       LocalInteraction__PdfToPpmExecutable: /usr/bin/pdftoppm
@@ -74,8 +97,8 @@ services:
     depends_on:
       ollama:
         condition: service_healthy
-      voice-model:
-        condition: service_completed_successfully
+      whisper:
+        condition: service_healthy
 
 volumes:
   ollama_models:

@@ -13,6 +13,12 @@ public sealed class LocalInteractionOptions
     public bool VoiceEnabled { get; set; }
     public string? WhisperExecutable { get; set; }
     public string? WhisperModel { get; set; }
+    // Kalıcı whisper-server adresleri. Model bir kez yüklenir; her cümlede yeniden okunmaz.
+    // WhisperEndpoint işlemcide (CPU), WhisperGpuEndpoint ekran kartında çalışan sunucudur. İkincisi isteğe bağlıdır.
+    public string? WhisperEndpoint { get; set; }
+    public string? WhisperGpuEndpoint { get; set; }
+    // Kısa cümlelerde Whisper'ın 30 saniyelik penceresini kısaltır (yalnız CPU). İşlemcide en büyük hız kazancı budur.
+    public bool WhisperShortContext { get; set; } = true;
     public string? PiperExecutable { get; set; }
     public string? PiperModel { get; set; }
     public string? EspeakExecutable { get; set; }

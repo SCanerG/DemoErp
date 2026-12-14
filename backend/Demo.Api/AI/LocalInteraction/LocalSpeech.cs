@@ -1,13 +1,21 @@
 // Yerel ses işleme: Whisper ile konuşmayı yazıya, Piper veya eSpeak ile yazıyı sese çevirir.
+// Yazıya çevirme önce kalıcı whisper-server'a (CPU veya isteğe bağlı GPU) gider; sunucu yoksa whisper-cli çalıştırılır.
 using System.Buffers.Binary;
+using System.Globalization;
+using System.Net.Http.Headers;
+using System.Text.Json;
 using Demo.Api.Errors;
 
 namespace Demo.Api.AI.LocalInteraction;
 
+/// <summary>Yazıya çevirme sonucu. Compute: "cpu" veya "gpu". GpuFallback: GPU istendi ama CPU kullanıldı.</summary>
+public sealed record Transcript(string Text, string Compute, bool GpuFallback);
+
 public interface ISpeechToTextProvider
 {
     bool Ready { get; }
-    Task<string> Transcribe(byte[] wave, CancellationToken ct);
+    bool GpuReady { get; }
+    Task<Transcript> Transcribe(byte[] wave, bool gpu, CancellationToken ct);
 }
 
 public interface ITextToSpeechProvider
@@ -18,8 +26,16 @@ public interface ITextToSpeechProvider
 
 public sealed class LocalSpeech(LocalInteractionOptions options) : ISpeechToTextProvider, ITextToSpeechProvider
 {
-    private readonly SemaphoreSlim gate = new(1);
-    bool ISpeechToTextProvider.Ready => LocalProcess.Exists(options.WhisperExecutable) && LocalProcess.Exists(options.WhisperModel);
+    // Sunucu adresleri yalnız yapılandırmadan gelir; bağlantılar paylaşılır.
+    private static readonly HttpClient Http = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2), AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
+    // GPU sunucusu bu sürede cevap vermezse cümle CPU'da çevrilir.
+    private static readonly TimeSpan GpuTimeout = TimeSpan.FromSeconds(20);
+    // Seslendirme ve whisper-cli ayrı kilitler kullanır: önceki cevap okunurken yeni cümle beklemez.
+    private readonly SemaphoreSlim speak = new(1);
+    private readonly SemaphoreSlim listen = new(1);
+    private bool CliReady => LocalProcess.Exists(options.WhisperExecutable) && LocalProcess.Exists(options.WhisperModel);
+    bool ISpeechToTextProvider.Ready => Valid(options.WhisperEndpoint) || CliReady;
+    public bool GpuReady => Valid(options.WhisperGpuEndpoint);
     private bool PiperReady => LocalProcess.Exists(options.PiperExecutable) &&
         LocalProcess.Exists(options.PiperModel) && LocalProcess.Exists(options.PiperModel + ".json");
     // Opt in: an installed offline Windows voice, run through Windows PowerShell. Unavailable in Linux containers.
@@ -29,32 +45,88 @@ public sealed class LocalSpeech(LocalInteractionOptions options) : ISpeechToText
         LocalProcess.Exists(WindowsShell) && LocalProcess.Exists(WindowsScript);
     bool ITextToSpeechProvider.Ready => PiperReady || WindowsReady || LocalProcess.Exists(options.EspeakExecutable);
 
-    // Konuşmayı yazıya çevirir. "-ng" parametresi nedeniyle her modda yalnızca işlemcide çalışır.
-    public async Task<string> Transcribe(byte[] wave, CancellationToken ct)
+    internal static bool Valid(string? endpoint) => Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) &&
+        (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) && string.IsNullOrEmpty(uri.UserInfo);
+
+    // Konuşmayı yazıya çevirir. GPU istenir ve tanımlıysa önce ekran kartı sunucusu denenir;
+    // ulaşılamazsa cümle kaybolmaz, CPU'da çevrilir ve sonuç bunu bildirir.
+    public async Task<Transcript> Transcribe(byte[] wave, bool gpu, CancellationToken ct)
     {
         ValidateWave(wave);
-        await gate.WaitAsync(ct);
+        if (gpu && GpuReady)
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(GpuTimeout);
+            string? heard = null;
+            try { heard = await Remote(options.WhisperGpuEndpoint!, wave, false, limit.Token); }
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or OperationCanceledException or BusinessException or JsonException) { }
+            if (heard is not null) return new(Checked(heard), "gpu", false);
+        }
+        var text = Valid(options.WhisperEndpoint)
+            ? await Remote(options.WhisperEndpoint!, wave, options.WhisperShortContext, ct)
+            : await Cli(wave, ct);
+        return new(Checked(text), "cpu", gpu);
+    }
+
+    // Kısa sesler için Whisper'ın ses penceresi (saniyede 50 kare). 768 ≈ 15 sn; daha uzun kayıtlarda pencere büyür.
+    internal static int AudioContext(int waveBytes) =>
+        Math.Clamp((int)Math.Ceiling((waveBytes - 44) / 32000.0 * 50) + 64, 768, 1500);
+
+    // whisper-server /inference: model sunucuda açık durur; greedy çözme sunucu başlatılırken ayarlanır.
+    private static async Task<string> Remote(string endpoint, byte[] wave, bool shortContext, CancellationToken ct)
+    {
+        using var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(wave);
+        file.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
+        form.Add(file, "file", "input.wav");
+        form.Add(new StringContent("tr"), "language");
+        form.Add(new StringContent("json"), "response_format");
+        form.Add(new StringContent("true"), "no_timestamps");
+        form.Add(new StringContent("0"), "temperature");
+        if (shortContext) form.Add(new StringContent(AudioContext(wave.Length).ToString(CultureInfo.InvariantCulture)), "audio_ctx");
+        using var response = await Http.PostAsync(endpoint.TrimEnd('/') + "/inference", form, ct);
+        if (!response.IsSuccessStatusCode) throw new BusinessException("localToolFailed", 502);
+        var body = await response.Content.ReadAsByteArrayAsync(ct);
+        if (body.Length > 64_000) throw new BusinessException("localToolFailed", 502);
+        using var json = JsonDocument.Parse(body);
+        if (json.RootElement.ValueKind != JsonValueKind.Object || json.RootElement.TryGetProperty("error", out _) ||
+            !json.RootElement.TryGetProperty("text", out var text) || text.ValueKind != JsonValueKind.String)
+            throw new BusinessException("localToolFailed", 502);
+        return text.GetString()!;
+    }
+
+    // Sunucu yoksa (ör. Windows'ta doğrudan geliştirme) whisper-cli her cümlede ayrı süreç olarak çalışır.
+    // "-bs 1 -bo 1": 5 adaylı arama yerine greedy çözme; kısa komutlarda doğruluk neredeyse aynı, süre belirgin kısa.
+    private async Task<string> Cli(byte[] wave, CancellationToken ct)
+    {
+        await listen.WaitAsync(ct);
         try {
             using var scratch = new LocalScratch();
             var source = scratch.File("input.wav");
             var result = scratch.File("transcript");
             await File.WriteAllBytesAsync(source, wave, ct);
-            await LocalProcess.Run(options.WhisperExecutable, ["-m", options.WhisperModel ?? "", "-f", source,
-                "-l", "tr", "-ng", "-nt", "-t", Math.Clamp(Environment.ProcessorCount, 1, 8).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                "-otxt", "-of", result], null, ct);
+            List<string> arguments = ["-m", options.WhisperModel ?? "", "-f", source, "-l", "tr", "-ng", "-nt", "-bs", "1", "-bo", "1",
+                "-t", Math.Clamp(Environment.ProcessorCount, 1, 8).ToString(CultureInfo.InvariantCulture), "-otxt", "-of", result];
+            if (options.WhisperShortContext) arguments.AddRange(["-ac", AudioContext(wave.Length).ToString(CultureInfo.InvariantCulture)]);
+            await LocalProcess.Run(options.WhisperExecutable, arguments, null, ct);
             var output = new FileInfo(result + ".txt");
             if (!output.Exists || output.Length > 12_000) throw new BusinessException("localToolFailed", 502);
-            var text = (await File.ReadAllTextAsync(output.FullName, ct)).Trim();
-            if (text.Length is < 1 or > 2000) throw new BusinessException("localTranscriptLength");
-            return text;
-        } finally { gate.Release(); }
+            return await File.ReadAllTextAsync(output.FullName, ct);
+        } finally { listen.Release(); }
+    }
+
+    private static string Checked(string raw)
+    {
+        var text = raw.Trim();
+        if (text.Length is < 1 or > 2000) throw new BusinessException("localTranscriptLength");
+        return text;
     }
 
     // Metni sese çevirir; kurulu olan ses motorunu kullanır.
     public async Task<byte[]> Synthesize(string text, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 2000) throw new BusinessException("localTranscriptLength");
-        await gate.WaitAsync(ct);
+        await speak.WaitAsync(ct);
         try {
             using var scratch = new LocalScratch();
             var file = scratch.File("speech.wav");
@@ -70,7 +142,7 @@ public sealed class LocalSpeech(LocalInteractionOptions options) : ISpeechToText
             var output = new FileInfo(file);
             if (!output.Exists || output.Length is < 44 or > 8_000_000) throw new BusinessException("localToolFailed", 502);
             return await File.ReadAllBytesAsync(file, ct);
-        } finally { gate.Release(); }
+        } finally { speak.Release(); }
     }
 
     // Gelen ses dosyasının 16 kHz, tek kanal, 16 bit WAV olduğunu denetler.

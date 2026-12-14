@@ -7,6 +7,8 @@ public sealed class AiAssistantOptions
     public bool Enabled { get; init; }
     public string Provider { get; init; } = "OpenAI";
     public string Model { get; init; } = "gpt-4.1-mini-2025-04-14";
+    // Canlı sohbetteki yapay zekâ yorumunu yazan yerel model (OLLAMA_COMMENTARY_MODEL). Boşsa ana model kullanılır.
+    public string CommentaryModel { get; init; } = "";
     public string Endpoint { get; init; } = "https://api.openai.com/v1";
     public string OllamaEndpoint { get; init; } = "http://127.0.0.1:11434";
     public string OllamaGpuEndpoint { get; init; } = "";
@@ -40,6 +42,7 @@ public sealed class AiAssistantOptions
         return new() { AllowDevelopmentMock = development, MaxRetries = Number("MaxRetries", 1), RetentionDays = Number("RetentionDays", 7), Enabled = bool.TryParse(c["Enabled"], out var enabled) && enabled,
             Provider = provider, Model = provider == "Ollama" ? First(config["OLLAMA_MODEL"], "qwen3:8b") : First(config["OPENAI_MODEL"], c["Model"], "gpt-4.1-mini-2025-04-14"),
             OllamaEndpoint = First(config["OLLAMA_ENDPOINT"], "http://127.0.0.1:11434"),
+            CommentaryModel = config["OLLAMA_COMMENTARY_MODEL"] is { } commentary && System.Text.RegularExpressions.Regex.IsMatch(commentary, @"^[a-zA-Z0-9][a-zA-Z0-9._:/\-]{0,99}$") ? commentary : "",
             OllamaGpuEndpoint = OllamaCompute.IsGpuEndpoint(config["OLLAMA_GPU_ENDPOINT"]) ? config["OLLAMA_GPU_ENDPOINT"]! : "",
             OllamaContextWindow = int.TryParse(config["OLLAMA_CONTEXT_WINDOW"] ?? "8192", out var context) ? context : 0,
             Endpoint = c["Endpoint"] ?? "https://api.openai.com/v1", ApiKey = provider == "Ollama" ? "" : First(config["OPENAI_API_KEY"], c["ApiKey"]),

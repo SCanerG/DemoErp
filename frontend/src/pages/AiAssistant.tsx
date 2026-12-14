@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api, errorText } from '../api';
+import { followJob, jobText, submitJob, type AiJob } from '../aiQueue';
 import { t, useLanguage } from '../i18n';
 import { useAuth } from '../Auth';
 import { AiResponseText } from '../AiResponseText';
@@ -25,16 +26,21 @@ export default function AiAssistant() {
   const saved = useQuery({ queryKey: ['ai-conversations', session?.user.id], enabled: remember,
     queryFn: ({ signal }) => api<{ id: string; createdAt: string; expiresAt: string; turns: number }[]>('/ai/conversations', { signal }), retry: false });
   const [message, setMessage] = useState('');
+  const [queued, setQueued] = useState<AiJob>();
   const voice = useVoice(setMessage, (question, signal) => submit(question, signal));
   const [turns, setTurns] = useState<Turn[]>([]);
   const controller = useRef<AbortController | null>(null);
   const active = useRef(false);
   const mounted = useRef(true);
-  const status = useQuery({ queryKey: ['ai-status'], queryFn: ({ signal }) => api<{ enabled: boolean; configured: boolean; available: boolean; provider?: string; isMock?: boolean; retentionDays?: number }>('/ai/status', { signal }), retry: false });
+  const status = useQuery({ queryKey: ['ai-status'], queryFn: ({ signal }) => api<{ enabled: boolean; configured: boolean; available: boolean; provider?: string; isMock?: boolean; retentionDays?: number; cluster?: boolean }>('/ai/status', { signal }), retry: false });
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; controller.current?.abort(); }; }, []);
   const mutation = useMutation({ meta: { affectsBusinessData: false }, retry: false,
-    mutationFn: ({ question, signal, selectedLanguage }: { question: string; signal: AbortSignal; selectedLanguage: string }) =>
-      api<Answer>('/ai/chat', { method: 'POST', body: JSON.stringify({ message: question, language: selectedLanguage, ...(agent === 'inventory' ? { agent } : {}), ...(remember ? { remember: true, ...(conversationId ? { conversationId } : {}) } : {}) }), signal }),
+    mutationFn: async ({ question, signal, selectedLanguage }: { question: string; signal: AbortSignal; selectedLanguage: string }) => {
+      const request = { message: question, language: selectedLanguage, ...(agent === 'inventory' ? { agent } : {}), ...(remember ? { remember: true, ...(conversationId ? { conversationId } : {}) } : {}) };
+      if (!status.data?.cluster) return api<Answer>('/ai/chat', { method: 'POST', body: JSON.stringify(request), signal });
+      try { return (await followJob<Answer>(await submitJob(request, signal), signal, setQueued)).response; }
+      finally { setQueued(undefined); }
+    },
   });
   async function submit(input = message, liveSignal?: AbortSignal): Promise<string | undefined> {
     const question = input.trim();
@@ -113,7 +119,7 @@ export default function AiAssistant() {
             <p className="mt-4 text-xs text-slate-400">{t('Generated at')} {new Date(turn.response.generatedAtUtc).toLocaleString(language === 'tr' ? 'tr-TR' : 'en-US')} · {t('Verify figures in the source reports.')}</p></article>}
           {turn.error && <p className="error-box mt-3" role="alert">{t(turn.error)}</p>}
         </div>)}
-        {mutation.isPending && <p role="status" className="py-5 text-sm text-emerald-800">{t('Reading authorized reports…')}</p>}
+        {mutation.isPending && <p role="status" className="py-5 text-sm text-emerald-800">{queued ? jobText(queued) : t('Reading authorized reports…')}</p>}
       </div>
       <form className="ai-composer" onSubmit={event => { event.preventDefault(); void submit(); }}>
         <label className="mb-2 block text-sm font-medium" htmlFor="ai-question">{t('Your business question')}</label>

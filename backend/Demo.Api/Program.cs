@@ -43,8 +43,8 @@ builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(
 builder.Services.AddOptions<JwtOptions>().BindConfiguration("Jwt")
     .Validate(jwt => !string.IsNullOrEmpty(jwt.Secret) && Encoding.UTF8.GetByteCount(jwt.Secret) >= 32
         && !string.IsNullOrWhiteSpace(jwt.Issuer) && !string.IsNullOrWhiteSpace(jwt.Audience)
-        && jwt.LifetimeMinutes is >= 1 and <= 1440,
-        "Configure Jwt Secret (at least 32 bytes), Issuer, Audience and LifetimeMinutes (1-1440).")
+        && jwt.LifetimeMinutes is >= 1 and <= 1440 && jwt.RememberDays is >= 1 and <= 90,
+        "Configure Jwt Secret (at least 32 bytes), Issuer, Audience, LifetimeMinutes (1-1440) and RememberDays (1-90).")
     .Validate(jwt => builder.Environment.IsDevelopment()
         || !jwt.Secret.StartsWith("development-only", StringComparison.Ordinal),
         "Replace the development JWT placeholder outside Development.")
@@ -61,6 +61,7 @@ builder.Services.AddScoped<ReportingService>();
 builder.Services.AddSingleton(sp => Demo.Api.AI.AiAssistantOptions.Read(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>().IsDevelopment()));
 builder.Services.AddSingleton<Demo.Api.AI.AiRequestQuota>();
 builder.Services.AddScoped<Demo.Api.AI.AiResponseDiagnostics>();
+builder.Services.AddScoped<Demo.Api.AI.AiProgress>();
 builder.Services.AddHttpClient<Demo.Api.AI.OpenAiModelClient>(client => client.Timeout = Timeout.InfiniteTimeSpan);
 builder.Services.AddHttpClient<Demo.Api.AI.OllamaModelClient>(client => client.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false });
@@ -74,7 +75,13 @@ builder.Services.AddScoped<Demo.Api.AI.AiConversationStore>();
 builder.Services.AddScoped<Demo.Api.AI.AiExecutionJournal>();
 builder.Services.AddHostedService<Demo.Api.AI.AiRetentionWorker>();
 builder.Services.AddScoped<Demo.Api.AI.AiToolExecutor>();
+builder.Services.AddSingleton<Demo.Api.AI.AiSnapshotStore>(sp => new() { MaxAge = Demo.Api.AI.AiSnapshotRefresher.Interval(sp.GetRequiredService<IConfiguration>()) * 2 + TimeSpan.FromSeconds(30) });
+builder.Services.AddHostedService<Demo.Api.AI.AiSnapshotRefresher>();
 builder.Services.AddScoped<Demo.Api.AI.AiAssistantService>();
+// Çoklu bilgisayar sırası (Cluster:Enabled kapalıyken hiçbir şey yapmaz).
+builder.Services.AddSingleton(sp => Demo.Api.AI.Cluster.ClusterOptions.Read(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<Demo.Api.AI.AiAssistantOptions>().OllamaGpuEndpoint.Length > 0));
+builder.Services.AddScoped<Demo.Api.AI.Cluster.AiJobQueue>();
+builder.Services.AddHostedService<Demo.Api.AI.Cluster.ClusterWorker>();
 builder.Services.AddScoped<Demo.Api.AI.Agents.AgentRunStore>();
 builder.Services.AddScoped<Demo.Api.AI.Agents.InventoryAnalysisAgent>();
 builder.Services.AddScoped<Demo.Api.AI.Agents.SalesAnalysisAgent>();
@@ -113,6 +120,7 @@ builder.Services.AddScoped<Demo.Api.AI.Knowledge.IKnowledgeGrounding,Demo.Api.AI
 builder.Services.AddScoped<Demo.Api.AI.Knowledge.KnowledgeAgent>();
 builder.Services.AddHostedService<Demo.Api.AI.Knowledge.KnowledgeWorker>();
 builder.Services.AddSingleton(new Demo.Api.AI.Knowledge.LocalModelGate(builder.Configuration.GetValue("LocalInference:Concurrency", 1), builder.Configuration.GetValue("LocalInference:QueueLimit", 8)));
+builder.Services.AddSingleton(new Demo.Api.AI.Knowledge.GpuModelGate(builder.Configuration.GetValue("LocalInference:GpuConcurrency", 4), builder.Configuration.GetValue("LocalInference:GpuQueueLimit", 16)));
 builder.Services.AddSingleton(sp => Demo.Api.AI.Monitoring.MonitoringOptions.Read(sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddScoped<Demo.Api.AI.Monitoring.IMonitoringAnalysis, Demo.Api.AI.Monitoring.MonitoringAnalysisService>();
 builder.Services.AddScoped<Demo.Api.AI.Monitoring.OperationalAlerts>();
