@@ -9,7 +9,7 @@ test('percentiles and error counts', () => {
   assert.equal(percentile([5, 1, 3, 2, 4], 95), 5);
   assert.equal(percentile([], 50), null);
   assert.deepEqual(summarize([{ ok: true, ms: 10 }, { ok: false, error: 'quota', ms: 1 }, { ok: false, error: 'quota', ms: 1 }]),
-    { count: 3, ok: 1, errors: { quota: 2 }, p50: 10, p95: 10, max: 10 });
+    { count: 3, ok: 1, errors: { quota: 2 }, mean: 10, p50: 10, p95: 10, max: 10 });
 });
 
 test('options refuse a remote API over plain HTTP and need credentials', () => {
