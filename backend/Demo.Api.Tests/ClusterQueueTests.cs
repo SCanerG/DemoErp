@@ -151,6 +151,36 @@ public sealed class ClusterQueueTests(ApiFixture fixture) : IClassFixture<ApiFix
     }
 
     [Fact]
+    public async Task Processor_questions_go_to_the_computer_whose_processor_is_least_busy()
+    {
+        await using var scope = await Empty();
+        var queue = scope.ServiceProvider.GetRequiredService<AiJobQueue>();
+        var (user, _) = await User();
+        var work = new ClusterOptions { Enabled = true, Node = "work-cpu", Priority = 1, Capacity = 4, Gpu = true };
+        var home = new ClusterOptions { Enabled = true, Node = "home-cpu", Priority = 2, Capacity = 4, Gpu = true };
+        var noCard = new ClusterOptions { Enabled = true, Node = "no-card-cpu", Priority = 3, Capacity = 1 };
+        foreach (var node in new[] { work, home, noCard }) await queue.Heartbeat(node, Ct);
+        AiJobSubmit Cpu() => new(Guid.NewGuid(), new AiChatRequest("Bu ay ne kadar satış yaptık?", "tr", Compute: "cpu", Commentary: true));
+
+        var first = await queue.Submit(Cpu(), user, "Viewer", 0, Ct);
+        Assert.Null(await queue.Claim(noCard, Ct)); // all idle: the preferred computer takes it
+        var claimed = (await queue.Claim(work, Ct))!;
+        Assert.Equal(first, claimed.Id);
+        await queue.Complete(claimed, "{\"answer\":\"Bu ay 5 USD.\",\"compute\":\"cpu\",\"commentaryPending\":true}", Ct);
+        Assert.Equal(1, (await queue.Nodes(Ct)).Single(n => n.Name == "work-cpu").CpuLoad);
+
+        // The work processor is writing a comment: the next processor question goes to an idle processor.
+        var second = await queue.Submit(Cpu(), user, "Viewer", 0, Ct);
+        Assert.Null(await queue.Claim(work, Ct));
+        Assert.Equal(second, (await queue.Claim(home, Ct))!.Id);
+
+        // A comment on the graphics card does not make the processor look busy.
+        await queue.Commentary(first, "work-cpu", "{\"answer\":\"Bu ay 5 USD.\",\"compute\":\"gpu\",\"commentaryPending\":true}", Ct);
+        var row = (await queue.Nodes(Ct)).Single(n => n.Name == "work-cpu");
+        Assert.Equal((0, 1), (row.CpuLoad, row.Load));
+    }
+
+    [Fact]
     public async Task Graphics_card_questions_are_answered_when_no_card_computer_is_online()
     {
         await using var scope = await Empty();

@@ -44,7 +44,11 @@ public sealed class NodeRow
     public int Running { get; set; }
     // Veri cevabı verilmiş, yorumu hâlâ yazılan sorular (yorum, işi alan bilgisayarda yazılır).
     public int Commenting { get; set; }
+    // Bunların ekran kartında çalışanları; kalanı işlemcidedir (kartsız bilgisayarda hepsi).
+    public int RunningGpu { get; set; }
+    public int CommentingGpu { get; set; }
     public int Load => Running + Commenting;
+    public int CpuLoad => Gpu ? Load - RunningGpu - CommentingGpu : Load;
     public int Free => Math.Max(0, Capacity - Load);
 }
 
@@ -82,7 +86,12 @@ public sealed class AiJobQueue(AppDbContext db)
                (SELECT count(*)::int FROM "AiClusterJobs" j WHERE j."Node"=n."Name" AND j."State"='running' AND j."LeaseUntil">now()) AS "Running",
                -- 2 dakikadır hiç ilerlemeyen yorum (ör. bilgisayar kapandı) sayılmaz.
                (SELECT count(*)::int FROM "AiClusterJobs" j WHERE j."Node"=n."Name" AND j."State"='done' AND j."UpdatedAt">now()-interval '2 minutes'
-                    AND j."Response" IS NOT NULL AND (j."Response"::jsonb->>'commentaryPending')='true') AS "Commenting"
+                    AND j."Response" IS NOT NULL AND (j."Response"::jsonb->>'commentaryPending')='true') AS "Commenting",
+               (SELECT count(*)::int FROM "AiClusterJobs" j WHERE j."Node"=n."Name" AND j."State"='running' AND j."LeaseUntil">now()
+                    AND (j."Request"::jsonb->>'compute')='gpu') AS "RunningGpu",
+               (SELECT count(*)::int FROM "AiClusterJobs" j WHERE j."Node"=n."Name" AND j."State"='done' AND j."UpdatedAt">now()-interval '2 minutes'
+                    AND j."Response" IS NOT NULL AND (j."Response"::jsonb->>'commentaryPending')='true'
+                    AND (j."Response"::jsonb->>'compute')='gpu') AS "CommentingGpu"
         FROM "AiClusterNodes" n ORDER BY n."Priority", n."Name"
         """, ct);
 
@@ -161,12 +170,15 @@ public sealed class AiJobQueue(AppDbContext db)
         // soru ise bekletilmez (öncelikli bilgisayar aniden kapanmış olabilir).
         // Boş yer hesabında yazılmakta olan yorumlar da sayılır: veri cevabı çabuk biter ama yorum kartı meşgul eder.
         var others = nodes.Where(n => n.Online && n.AcceptFast && n.Name != node.Node).ToList();
-        var betterFree = others.Where(n => n.Priority < node.Priority).Sum(n => n.Free);
+        // İşlemci sorusu: işlemcisinde daha az iş olan (eşitse daha öncelikli) ve yeni soru alabilecek her bilgisayara
+        // sıradaki bir soru bırakılır. İşlemci yorumları tek tek yazdığı için yığılma burada en çok süreyi uzatır.
+        var myCpuLoad = nodes.Where(n => n.Name == node.Node).Sum(n => n.CpuLoad);
+        var betterFree = others.Count(n => n.Running < n.Capacity && (n.CpuLoad < myCpuLoad || n.CpuLoad == myCpuLoad && n.Priority < node.Priority));
         // Ekran kartı istenen soru, o an daha az işi olan ekran kartlı bilgisayara bırakılır; eşitlikte öncelik karar verir.
         var myLoad = nodes.Where(n => n.Name == node.Node).Sum(n => n.Load);
         var betterGpuFree = node.Gpu
             ? others.Where(n => n.Gpu && (n.Load < myLoad || n.Load == myLoad && n.Priority < node.Priority)).Sum(n => n.Free)
-            : betterFree;
+            : others.Where(n => n.Priority < node.Priority).Sum(n => n.Free);
         // Ekran kartı istenen soru (yorumu da aynı bilgisayarda yazılır) ekran kartlı bilgisayara bırakılır.
         // Açık ekran kartlı bilgisayar yoksa veya soru 15 saniyedir bekliyorsa kartsız bilgisayar da alır.
         var takeGpu = node.Gpu || !nodes.Any(n => n.Online && n.AcceptFast && n.Gpu && n.Name != node.Node);
