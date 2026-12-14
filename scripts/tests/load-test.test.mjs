@@ -31,20 +31,21 @@ for (const cluster of [false, true]) test(`a run measures quick and data answers
     if (req.headers.authorization !== 'Bearer synthetic') { res.statusCode = 401; return res.end(); }
     if (req.url === '/api/ai/status') return json({ available: true, cluster });
     if (req.url === '/api/ai/quick') return json({ answer: 'Bu ay 1 USD.', spoken: 'Bu ay 1 dolar.' });
-    if (req.url === '/api/ai/chat/stream') { res.setHeader('Content-Type', 'application/x-ndjson'); return res.end('{"answer":"ok"}\n'); }
+    if (req.url === '/api/ai/chat/stream') { res.setHeader('Content-Type', 'application/x-ndjson'); return res.end('{"answer":"ok","commentaryPending":true}\n{"answer":"ok","commentary":"Yorum."}\n'); }
     if (req.url === '/api/ai/jobs') return json({ id: 'j1', state: 'queued' });
-    if (req.url === '/api/ai/jobs/j1') return json(++polls % 2 ? { id: 'j1', state: 'running' } : { id: 'j1', state: 'done', node: 'ev-gpu' });
+    if (req.url === '/api/ai/jobs/j1') return json(++polls % 2 ? { id: 'j1', state: 'running' } : { id: 'j1', state: 'done', node: 'ev-gpu', response: { commentaryPending: polls % 4 === 2 } });
     res.statusCode = 404; res.end();
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
     const lines = [];
-    const report = await run({ ...parseArgs(['--api', `http://127.0.0.1:${server.address().port}/api`, '--users', '3', '--rounds', '2', '--test-accounts', '2']), thinkTime: 0 },
+    const report = await run({ ...parseArgs(['--api', `http://127.0.0.1:${server.address().port}/api`, '--users', '3', '--rounds', '2', '--commentary', '--test-accounts', '2']), thinkTime: 0 },
       { LOAD_PASSWORD: 'synthetic-password' }, line => lines.push(line));
     assert.equal(registered, 2);
     assert.match(lines.join('\n'), /1 test hesabı açıldı/);
     assert.equal(report.quick.ok, 6);
     assert.equal(report.data.ok, 6);
+    assert.equal(report.comment.ok, 6);
     if (cluster) assert.match(lines.join('\n'), /ev-gpu/);
   } finally { server.close(); }
 });
