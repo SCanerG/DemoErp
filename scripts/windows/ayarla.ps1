@@ -51,6 +51,8 @@ if ($gpu) {
         }
     }
     Yaz 'OLLAMA_GPU_ENDPOINT' 'http://host.docker.internal:11434'
+    # Ekran kartı aynı anda 4 yorum yazar (sırayla beklemez).
+    & (Join-Path $PSScriptRoot 'ollama-paralel.ps1')
 }
 # Ses tanıma için ayrı ve isteğe bağlı ekran kartı sunucusu. Kurulursa Canlı sohbette CPU/GPU seçilebilir.
 if ($kart -and -not (Oku 'WHISPER_GPU_ENDPOINT')) {
