@@ -40,6 +40,7 @@ const WorkflowDesigner = lazy(() => import('./pages/WorkflowDesigner'));
 const AgentCenter = lazy(() => import('./pages/AgentCenter'));
 const AiAssistant = lazy(() => import('./pages/AiAssistant'));
 const LiveChat = lazy(() => import('./pages/LiveChat'));
+const VoiceAssistant = lazy(() => import('./pages/VoiceAssistant'));
 const RecordList = lazy(() => import('./pages/Records').then(m => ({ default: m.RecordList })));
 const RecordEditor = lazy(() => import('./pages/Records').then(m => ({ default: m.RecordEditor })));
 const RecordDetail = lazy(() => import('./pages/Records').then(m => ({ default: m.RecordDetail })));
@@ -61,6 +62,7 @@ export function App() {
     <Route path="/" element={<Navigate to="/dashboard" replace />} />
     <Route path="/auth/login" element={<AuthPage />} />
     <Route path="/auth/register" element={<AuthPage registerMode />} />
+    <Route path="/voice" element={<VoiceAssistant />} />
     <Route element={<AppShell />}>
       <Route path="/dashboard" element={<DashboardPage />} />
       <Route path="/knowledge" element={<KnowledgeCenter />} />

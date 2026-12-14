@@ -41,15 +41,18 @@ public sealed class AiToolExecutor(ReportingService reports, AppDbContext db, IA
         using var span = telemetry?.Begin("tool", name);
         try { return await ExecuteCore(call, principal, ct); } catch (Exception error) { span?.Fail(error); throw; }
     }
+    // Hazır rakamlar için: kullanıcı olmadan, sunucunun kendisi raporu hesaplar. Sonuç yalnızca yetkisi yeniden
+    // denetlenmiş bir kullanıcıya gösterilir (bkz. AiSnapshotStore ve /api/ai/quick).
+    public Task<(AiToolResult Result, AiSource Source)> Compute(AiToolCall call, CancellationToken ct) => ExecuteCore(call, null, ct);
     // Her "case" bir rapordur. Yeni bir rapor eklenecekse sorgusu buraya, tanımı AiToolRegistry'ye yazılır.
-    private async Task<(AiToolResult Result, AiSource Source)> ExecuteCore(AiToolCall call, ClaimsPrincipal principal, CancellationToken ct)
+    private async Task<(AiToolResult Result, AiSource Source)> ExecuteCore(AiToolCall call, ClaimsPrincipal? principal, CancellationToken ct)
     {
         var tool = AiToolRegistry.Find(call.Name);
         policy.Demand(tool);
         var args = AiToolRegistry.Validate(tool, call.Arguments);
         try
         {
-            await Recheck(principal, tool.Policy, ct);
+            if (principal is not null) await Recheck(principal, tool.Policy, ct);
             var filter = new ReportFilter { Start = args.StartDate, End = args.EndDate };
             object data;
             switch (tool.Name)
@@ -58,16 +61,19 @@ public sealed class AiToolExecutor(ReportingService reports, AppDbContext db, IA
                     var current = await reports.SalesMetrics(args.StartDate!.Value, args.EndDate!.Value, ct);
                     SalesMetrics? previous = null;
                     DateTimeOffset? previousStart = null;
+                    DateTimeOffset? previousEnd = null;
                     if (args.ComparePrevious)
                     {
-                        previousStart = args.StartDate - (args.EndDate - args.StartDate);
-                        previous = await reports.SalesMetrics(previousStart!.Value, args.StartDate.Value, ct);
+                        // Takvim dönemleri takvimle karşılaştırılır ("bu ay" -> geçen ayın aynı günleri); bkz. AiComparison.
+                        var period = AiComparison.Previous(args.StartDate!.Value, args.EndDate!.Value);
+                        previousStart = period.Start; previousEnd = period.End;
+                        previous = await reports.SalesMetrics(period.Start, period.End, ct);
                     }
                     data = new AiSalesComparison(new(current.Sales, current.CompletedOrders, current.AverageOrderValue),
                         previous is null ? null : new(previous.Sales, previous.CompletedOrders, previous.AverageOrderValue),
                         previous is null ? null : current.Sales - previous.Sales,
                         previous is null || previous.Sales == 0 ? null : decimal.Round((current.Sales - previous.Sales) / previous.Sales * 100, 2),
-                        previousStart, previous is null ? null : args.StartDate, await reports.LegacyCompletedCount(ct));
+                        previousStart, previousEnd, await reports.LegacyCompletedCount(ct));
                     break;
                 case "get_top_products":
                     data = (await reports.Products(filter).Take(args.Limit).ToListAsync(ct)).Select(p => new AiProduct(Name(p.Product), p.QuantitySold, p.SalesValue, p.CompletedOrderCount, p.CurrentStock)).ToList(); break;
